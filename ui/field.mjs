@@ -128,8 +128,8 @@ export function renderField(container, ctx) {
   wrap.appendChild(
     el(
       'section',
-      { className: 'sec' },
-      el('h1', { className: 'sec-title', text: field.name }),
+      { className: 'sec sec-decision tone-accent' },
+      el('h1', { className: 'sec-title field-heading', text: field.name }),
       el('p', {
         className: 'row-sub num',
         text: `${crop ? crop.nameUz : field.cropId} · ${formatNum(field.areaHa, 2)} ga · ${soilObj ? soilObj.nameUz : field.soilId}`,

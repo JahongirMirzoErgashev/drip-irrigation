@@ -1,7 +1,9 @@
 import { diffDays } from './engine/index.mjs';
+import { initLookControls } from './ui/look.mjs';
 import {
   clear,
   el,
+  icon,
   isValidIsoDate,
   makeId,
   todayTashkent,
@@ -136,6 +138,13 @@ const refreshDotEl = document.getElementById('refresh-dot');
 const runningBarEl = document.getElementById('running-bar');
 const navButtons = Array.from(document.querySelectorAll('.nav-btn[data-route]'));
 const brandBtn = document.getElementById('btn-brand');
+
+initLookControls();
+if (runningBarEl && typeof ResizeObserver === 'function') {
+  new ResizeObserver(() => {
+    document.documentElement.style.setProperty('--running-h', `${runningBarEl.offsetHeight}px`);
+  }).observe(runningBarEl);
+}
 
 let bannerTimer = null;
 let syncTimer = null;
@@ -345,7 +354,7 @@ function updateHeader() {
           'div',
           { className: 'field-pill-wrap' },
           select,
-          el('span', { className: 'field-pill-caret', 'aria-hidden': 'true', text: '▾' })
+          el('span', { className: 'field-pill-caret', 'aria-hidden': 'true' }, icon('chevron'))
         )
       );
     }

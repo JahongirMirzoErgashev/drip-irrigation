@@ -205,7 +205,7 @@ export function renderHistory(container, ctx) {
   }
 
   wrap.appendChild(
-    el('section', { className: 'sec' },
+    el('section', { className: 'sec sec-decision tone-accent' },
       el('div', { className: 'gauge-header' },
         el('h1', { className: 'sec-title', text: 'Tarix' }),
         el('button', { type: 'button', className: 'btn', text: 'Dala', onClick: () => ctx.navigate('field') })

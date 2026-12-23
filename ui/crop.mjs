@@ -67,7 +67,11 @@ function svgEl(tag, attrs = null, ...children) {
   if (attrs) {
     for (const [k, v] of Object.entries(attrs)) {
       if (v === null || v === undefined || v === false) continue;
-      node.setAttribute(k, String(v));
+      if (String(v).startsWith('var(')) {
+        node.setAttribute('style', `${node.getAttribute('style') ?? ''}${k}:${v};`);
+      } else {
+        node.setAttribute(k, String(v));
+      }
     }
   }
   for (const child of children.flat(Infinity)) {
@@ -263,15 +267,9 @@ function renderSeasonTrack(phases, phaseCode, today, fallbackStageDays, fallback
 
   const fills = {
     ini: 'var(--surface-muted)',
-    dev: 'var(--accent-soft)',
-    mid: 'var(--accent)',
-    late: 'var(--ok-bg)',
-  };
-  const strokes = {
-    ini: 'var(--border-strong)',
-    dev: 'var(--accent)',
-    mid: 'var(--accent-dark)',
-    late: 'var(--ok-border)',
+    dev: 'var(--water-soft)',
+    mid: 'var(--chart-green)',
+    late: 'var(--phase-late)',
   };
 
   let items;
@@ -323,13 +321,11 @@ function renderSeasonTrack(phases, phaseCode, today, fallbackStageDays, fallback
     const isCur = it.code === activeCode;
     return svgEl('rect', {
       x: (barX + it.xRatio * barW).toFixed(1),
-      y: barY,
+      y: barY + (isCur ? 0 : 3),
       width: Math.max(2, it.wRatio * barW - 1.5).toFixed(1),
-      height: barH,
-      rx: 4,
+      height: barH - (isCur ? 0 : 6),
+      rx: 6,
       fill: fills[it.code] || 'var(--surface-muted)',
-      stroke: isCur ? 'var(--ink)' : strokes[it.code] || 'var(--border-strong)',
-      'stroke-width': isCur ? 2.5 : 1.5,
     });
   });
 
@@ -342,7 +338,7 @@ function renderSeasonTrack(phases, phaseCode, today, fallbackStageDays, fallback
         y1: 10,
         x2: mx.toFixed(1),
         y2: barY + barH + 8,
-        stroke: 'var(--ink)',
+        stroke: 'var(--accent-dark)',
         'stroke-width': 3,
         'stroke-linecap': 'round',
       }),
@@ -350,7 +346,7 @@ function renderSeasonTrack(phases, phaseCode, today, fallbackStageDays, fallback
         cx: mx.toFixed(1),
         cy: 10,
         r: 5,
-        fill: 'var(--ink)',
+        fill: 'var(--accent-dark)',
       }),
     ];
   }
@@ -438,55 +434,59 @@ function renderStatusCard(field, mField, advice, crop, today, isOffline, ctx) {
   }
 
   return el(
-    'section',
-    { className: 'sec card' },
-    isOffline
-      ? el('div', {
-          className: 'note is-warn',
-          text: 'Internet yo‘q — o‘rtacha harorat bo‘yicha hisoblandi.',
-        })
-      : null,
-    el(
-      'div',
-      { className: 'cp-item-head' },
-      el('div', { className: 'cp-stack-sm' },
-        el('span', { className: 'field-hint', text: `${crop?.nameUz || 'Ekin'} · ${formatNum(field.areaHa, 2)} ga` }),
-        el('h1', { text: heading })
+    'div',
+    { className: 'crop-status' },
+    el('section', { className: 'sec sec-decision tone-accent' },
+      isOffline
+        ? el('div', {
+            className: 'note is-warn',
+            text: 'Internet yo‘q — o‘rtacha harorat bo‘yicha hisoblandi.',
+          })
+        : null,
+      el(
+        'div',
+        { className: 'cp-item-head' },
+        el('div', { className: 'cp-stack-sm' },
+          el('span', { className: 'field-hint', text: `${crop?.nameUz || 'Ekin'} · ${formatNum(field.areaHa, 2)} ga` }),
+          el('h1', { text: heading })
+        ),
+        el('span', { className: `pill ${pillCls}`, text: pillText })
       ),
-      el('span', { className: `pill ${pillCls}`, text: pillText })
+      sub ? el('p', { className: 'sec-lead', text: sub }) : null
     ),
-    sub ? el('p', { className: 'sec-lead', text: sub }) : null,
-    phases || stageDays ? renderSeasonTrack(phases, phaseCode, today, stageDays, stage, mField?.stageProgress) : null,
-    advice && (advice.waterUz || advice.careUz)
-      ? el(
-          'div',
-          { className: 'cp-advice-grid' },
-          advice.waterUz
-            ? el(
-                'div',
-                { className: 'cp-advice-row' },
-                el('span', { className: 'cp-advice-label', text: 'Suvga ehtiyoj' }),
-                advice.waterUz
-              )
-            : null,
-          advice.careUz
-            ? el(
-                'div',
-                { className: 'cp-advice-row' },
-                el('span', { className: 'cp-advice-label', text: 'Nimaga e’tibor bering' }),
-                advice.careUz
-              )
-            : null
-        )
-      : null,
-    !isValidIsoDate(field.startDate)
-      ? el('button', {
-          type: 'button',
-          className: 'btn btn-secondary btn-block',
-          text: 'Sanani tekshirish',
-          onClick: () => ctx.editField?.(field.id),
-        })
-      : null
+    el('section', { className: 'sec crop-status-details' },
+      phases || stageDays ? renderSeasonTrack(phases, phaseCode, today, stageDays, stage, mField?.stageProgress) : null,
+      advice && (advice.waterUz || advice.careUz)
+        ? el(
+            'div',
+            { className: 'cp-advice-grid' },
+            advice.waterUz
+              ? el(
+                  'div',
+                  { className: 'cp-advice-row' },
+                  el('span', { className: 'cp-advice-label', text: 'Suvga ehtiyoj' }),
+                  advice.waterUz
+                )
+              : null,
+            advice.careUz
+              ? el(
+                  'div',
+                  { className: 'cp-advice-row' },
+                  el('span', { className: 'cp-advice-label', text: 'Nimaga e’tibor bering' }),
+                  advice.careUz
+                )
+              : null
+          )
+        : null,
+      !isValidIsoDate(field.startDate)
+        ? el('button', {
+            type: 'button',
+            className: 'btn btn-secondary btn-block',
+            text: 'Sanani tekshirish',
+            onClick: () => ctx.editField?.(field.id),
+          })
+        : null
+    )
   );
 }
 
@@ -1187,7 +1187,7 @@ export function renderCrop(container, ctx) {
     view.appendChild(
       el(
         'section',
-        { className: 'sec card empty-state' },
+        { className: 'sec sec-decision tone-accent empty-state' },
         el('h1', { text: 'Avval dala qo‘shing' }),
         el('p', {
           className: 'sec-lead',
@@ -1210,7 +1210,7 @@ export function renderCrop(container, ctx) {
     view.appendChild(
       el(
         'section',
-        { className: 'sec card' },
+        { className: 'sec sec-decision tone-bad' },
         el('h1', { text: 'Ekin ma’lumoti topilmadi' }),
         el('p', { className: 'sec-lead', text: 'Dala sozlamalarida ekin turi va ekish sanasini tekshiring.' }),
         el('button', {

@@ -1,6 +1,6 @@
 {
-  "name": "Tomchi — Tomchilatib sug‘orish yordamchisi",
-  "short_name": "Tomchi",
+  "name": "Drip Irrigation — tomchilatib sug‘orish yordamchisi",
+  "short_name": "Drip Irrigation",
   "description": "Qachon, necha soat va necha m³ tomchilatib sug‘orishni hisoblaydigan oflayn ilova.",
   "lang": "uz",
   "dir": "ltr",
@@ -8,9 +8,15 @@
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#F6F7F4",
-  "theme_color": "#0B5D6B",
+  "background_color": "#f4f4ea",
+  "theme_color": "#f4f4ea",
   "icons": [
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
     {
       "src": "./icon.svg",
       "sizes": "any",

@@ -1,14 +1,18 @@
-const CACHE_NAME = 'tomchi-v35';
+const CACHE_NAME = 'tomchi-v36';
 
 const PRECACHE_URLS = [
   './',
   './index.html',
   './styles.css',
   './app.mjs',
+  './look-boot.js',
   './manifest.webmanifest',
   './icon.svg',
+  './icon-180.png',
+  './icon-512.png',
   './ui/crop-pump.css',
   './ui/dom.mjs',
+  './ui/look.mjs',
   './ui/charts.mjs',
   './ui/home.mjs',
   './ui/forecast.mjs',

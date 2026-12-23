@@ -10,6 +10,7 @@ import {
   formatM3,
   formatNum,
   helpControl,
+  icon,
   weatherUpdatedLine,
 } from './dom.mjs';
 
@@ -51,6 +52,11 @@ function buildRequestCopyText(field, crop, req) {
   const fromStr = formatDateUz(req.from);
   const toStr = formatDateUz(req.to);
   return `Suv olish arizasi: ${field.name} (${formatNum(field.areaHa, 2)} ga, ${cropName}). Muddat: ${fromStr}–${toStr}. Kerakli suv: ${requestM3(req.m3)} m³ (ob-havoga qarab ${requestM3(req.lowM3)}–${requestM3(req.highM3)} m³). Maqsad: tomchilatib sug‘orish.`;
+}
+
+/** One figure of a forecast day. The label comes first for screen readers, the number is shown above it. */
+function dayFigure(label, value) {
+  return el('span', { className: 'day-figure' }, el('span', { className: 'day-label', text: label }), ' ', el('strong', { className: 'num', text: value }));
 }
 
 export function renderForecast(container, ctx) {
@@ -98,7 +104,7 @@ export function renderForecast(container, ctx) {
   wrap.appendChild(
     el(
       'section',
-      { className: 'sec' },
+      { className: 'sec sec-decision tone-accent' },
       el(
         'div',
         { className: 'gauge-header' },
@@ -189,7 +195,7 @@ export function renderForecast(container, ctx) {
             const irrM3 = Number(d.irrigationM3 ?? d.irrigations) || 0;
             const isIrr = irrM3 > 0;
             const isClimate = (d.source || fRow?.source) === 'climate';
-            const cls = ['row', isToday ? 'is-today' : '', isIrr ? 'is-irrigate' : ''].filter(Boolean).join(' ');
+            const cls = ['row forecast-day', isToday ? 'is-today' : '', isIrr ? 'is-irrigate' : ''].filter(Boolean).join(' ');
             const tempText =
               fRow && Number.isFinite(fRow.tmin) && Number.isFinite(fRow.tmax)
                 ? `${Math.round(fRow.tmin)} °C / ${Math.round(fRow.tmax)} °C`
@@ -207,13 +213,7 @@ export function renderForecast(container, ctx) {
                 'div',
                 { className: 'row-main' },
                 el('span', { text: formatDayLabelUz(d.date, today) }),
-                isIrr ? el('span', { className: 'irr-amount', text: 'Sug‘orish kuni' }) : null,
-                el('span', { className: 'row-sub num', text: d.etcMm > 0
-                  ? `${evapVerb}: ${formatNum(d.etcMm, 1)} mm`
-                  : `Havo bug‘lata oladi: ${formatNum(fRow?.et0, 1)} mm` }),
-                el('span', { className: 'row-sub num', text: `Yomg‘ir: ${rainText}${probText}` }),
-                Number.isFinite(fRow?.rh) ? el('span', { className: 'row-sub num', text: `Havo namligi: ${Math.round(fRow.rh)}%` }) : null,
-                isClimate ? el('span', { className: 'pill is-muted', text: 'O‘rtacha iqlim' }) : null
+                isIrr ? el('span', { className: 'irr-amount' }, icon('drop'), 'Sug‘orish kuni') : null
               ),
               el(
                 'div',
@@ -225,6 +225,14 @@ export function renderForecast(container, ctx) {
                 isIrr && Number.isFinite(d.hours)
                   ? el('span', { className: 'row-sub num', text: hoursText(d.hours) })
                   : null
+              ),
+              el(
+                'div',
+                { className: 'forecast-day-details' },
+                dayFigure(d.etcMm > 0 ? evapVerb : 'Havo bug‘lata oladi', `${formatNum(d.etcMm > 0 ? d.etcMm : fRow?.et0, 1)} mm`),
+                dayFigure(`Yomg‘ir${probText}`, rainText),
+                Number.isFinite(fRow?.rh) ? dayFigure('Havo namligi', `${Math.round(fRow.rh)}%`) : null,
+                isClimate ? el('span', { className: 'pill is-muted', text: 'O‘rtacha iqlim' }) : null
               )
             );
           })

@@ -5,7 +5,7 @@ export const SOURCES = Object.freeze({
   F: 'Farg\u2018ona tuman hokimligi rasmiy tavsiyasi, 2026 (gov.uz/ru/fargonatuman/news/view/164965)',
   T: '"O\u2018g\u2018it qo\u2018llash tizimi" darsligi, 39- va 40-jadval (Umarov, Toshxo\u2018jayev, Umarova, 1989) va ekinlar bo\u2018limi',
   O: 'Oklahoma State PSS-3002',
-  M: 'Tomchi loyiha tavsiyasi (umumiy amaliyot, manba bilan tasdiqlanmagan)',
+  M: 'Drip Irrigation loyiha tavsiyasi (umumiy amaliyot, manba bilan tasdiqlanmagan)',
 });
 
 const WATER_CODE_SRC = 'Suv kodeksi 33-modda';

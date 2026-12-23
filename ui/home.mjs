@@ -30,6 +30,7 @@ import {
   groundwaterText,
   formatTimeFromLocalIso,
   helpControl,
+  icon,
   isValidIsoDate,
   parseDecimal,
   triggerDownload,
@@ -222,6 +223,7 @@ function soilGaugeState(rec, verdict = null) {
     return {
       text: 'Ho‘l',
       cls: 'is-wet',
+      remainingPct,
       fillPct: Math.max(remainingPct, 68),
       desc: watering ? 'Tuproqda hozir namlik ko‘p.' : 'Tuproqda namlik ko‘p — hozir suv bermang.',
     };
@@ -230,6 +232,7 @@ function soilGaugeState(rec, verdict = null) {
     return {
       text: 'Yetarli',
       cls: 'is-ok',
+      remainingPct: Math.max(1, remainingPct),
       fillPct: Math.max(remainingPct, 14),
       desc: `Sug‘orish vaqtigacha namlik zaxirasining ${Math.max(1, remainingPct)} foizi qoldi.`,
     };
@@ -325,10 +328,12 @@ function renderShiftRunRow(run, baseDate) {
   const endLabel = formatRunClock(run.end, refStartDate);
   const rangeText = startLabel && endLabel ? `${startLabel}–${endLabel}` : '';
   const m3Val = Number(run.m3);
+  const middle = new Date((Date.parse(run.start) + Date.parse(run.end)) / 2).getHours(); // mostly by night or by day
 
   return el(
     'li',
-    { className: 'row' },
+    { className: 'row shift-run' },
+    icon(middle < 6 || middle >= 19 ? 'moon' : 'sun'),
     el(
       'div',
       { className: 'row-main' },
@@ -366,37 +371,15 @@ function renderShiftTargets(model, rec, today) {
 
   const blocks = [];
 
-  if (rec.status === 'rain_wait') {
-    blocks.push(el('p', { className: 'row-sub', text: 'Yomg‘ir yog‘masa:' }));
-  }
-
   // 1. Summary: start (day + hour), hours, m³
-  blocks.push(
-    el(
-      'div',
-      { className: 'kv' },
-      el(
-        'div',
-        { className: 'kv-item' },
-        el('span', { className: 'kv-num' }, startLabel.split(', ').flatMap((part, i, parts) => [
-          i ? ' ' : null, el('span', { className: 'nowrap', text: i < parts.length - 1 ? `${part},` : part }),
-        ])),
-        el('span', { className: 'kv-label', text: 'Boshlash' })
-      ),
-      el(
-        'div',
-        { className: 'kv-item' },
-        el('span', { className: 'kv-num', text: totalDur }),
-        el('span', { className: 'kv-label', text: 'Davomiyligi' })
-      ),
-      el(
-        'div',
-        { className: 'kv-item' },
-        el('span', { className: 'kv-num', text: formatM3(rec.volumeM3, 1) }),
-        el('span', { className: 'kv-label', text: 'Suv hajmi' })
-      )
-    )
-  );
+  const start = el('p', { className: 'decision-start num' },
+    icon('calendar'), el('span', null, el('strong', { text: 'Boshlash' }), ' · ', startLabel));
+  const measure = (symbol, value, label) => el('div', { className: 'decision-measure' },
+    icon(symbol), el('div', null, el('span', { className: 'kv-num', text: value }),
+      el('span', { className: 'kv-label', text: label })));
+  const dose = el('div', { className: 'decision-dose' },
+    measure('drop', formatM3(rec.volumeM3, 1), 'Suv hajmi'),
+    measure('clock', totalDur, 'Davomiyligi'));
 
   if (!hasHours) {
     blocks.push(
@@ -474,7 +457,11 @@ function renderShiftTargets(model, rec, today) {
     })
   );
 
-  return el('div', { className: 'form-stack' }, blocks);
+  return {
+    start: rec.status === 'rain_wait' ? [el('p', { className: 'row-sub', text: 'Yomg‘ir yog‘masa:' }), start] : start,
+    dose,
+    details: el('section', { className: 'sec shift-card' }, blocks),
+  };
 }
 
 function renderEmptyState(ctx) {
@@ -484,10 +471,11 @@ function renderEmptyState(ctx) {
     el(
       'section',
       { className: 'sec sec-decision tone-accent' },
+      el('div', { className: 'decision-symbol' }, icon('drop')),
       el('h1', { className: 'big', text: 'Xush kelibsiz!' }),
       el('p', {
         className: 'sec-lead',
-        text: 'Tomchi qachon, necha litr va necha soat sug‘orishni oddiy tilda aytadi. Boshlash uchun dalangizni qo‘shing yoki namunani ko‘ring.',
+        text: 'Drip Irrigation qachon, necha litr va necha soat sug‘orishni oddiy tilda aytadi. Boshlash uchun dalangizni qo‘shing yoki namunani ko‘ring.',
       }),
       el(
         'div',
@@ -903,7 +891,7 @@ function renderReminderPanel(ctx, field, rec, onClose) {
                 if (perm === 'default') perm = await Notification.requestPermission();
                 if (perm === 'granted') {
                   const first = items[0];
-                  new Notification(`Tomchi: ${field.name}`, {
+                  new Notification(`Drip Irrigation: ${field.name}`, {
                     body: `${formatDateUz(first.date)} — ${formatM3(first.m3, 1)}${Number.isFinite(first.hours) ? `, ${hoursText(first.hours)}` : ''}`,
                   });
                   notifMsg.textContent = 'Bildirishnoma yuborildi (faqat ilova ochiq paytda ishlaydi).';
@@ -1117,7 +1105,7 @@ function renderWeather(ctx, field) {
   const windVal = Number.isFinite(summary?.windMax) ? summary.windMax : null;
 
   const rain = forecast0?.source === 'climate' ? null : forecast0; // a climate average is not today's rain
-  const rainProb = Number.isFinite(rain?.rainProb) ? `, ehtimoli ${Math.round(rain.rainProb)}%` : '';
+  const rainProb = Number.isFinite(rain?.rainProb) ? `ehtimoli ${Math.round(rain.rainProb)}%` : null;
   const { days7 = null, days30 = null } = model?.pastRain ?? {};
   const mm = (value) => (Number.isFinite(value) ? `${formatNum(value, 1)} mm` : '—');
   const headline = offSeason
@@ -1127,12 +1115,30 @@ function renderWeather(ctx, field) {
     : etcM3 !== null
       ? `Bugun daladan ${formatNum(etcM3, 1)} m³ suv bug‘lanadi`
       : 'Bugungi bug‘lanish hisoblanmadi';
-  const figure = (value, ...label) => el('div', { className: 'kv-item' },
-    el('span', { className: 'kv-num', text: value }), el('span', { className: 'kv-label' }, ...label));
+  const figure = (symbol, label, value, note = null, help = null) => el('div', { className: 'weather-tile' },
+    el('span', { className: 'kv-label' }, icon(symbol), el('span', { text: label }), help),
+    el('span', { className: 'kv-num', text: value }),
+    note ? el('span', { className: 'weather-note num', text: note }) : null);
+  const evapMm = offSeason ? et0Today : etcMmToday;
 
   return el(
+    'div',
+    { className: 'weather-section' },
+    el('h2', { className: 'sec-title', text: 'Bugungi ob-havo' }),
+    el(
       'section',
-      { className: 'sec' },
+      { className: 'sec weather-card' },
+      el(
+        'div',
+        { className: 'weather-figures' },
+        figure('evap', 'Bug‘lanish', mm(evapMm)),
+        figure('rain', 'Yomg‘ir', mm(rain?.rain), rainProb),
+        figure('drop', 'Havo namligi', rhVal !== null ? `${Math.round(rhVal)}%` : '—', rhLow !== null ? `eng pasti ${rhLow}%` : null),
+        figure('sun', 'Quyosh', sunVal !== null ? `${formatNum(sunVal, 1)} MJ/m²` : '—', null, sunHelp.btn),
+        figure('wind', 'Shamol', windVal !== null ? `${Math.round(windVal)} km/soat` : '—', 'eng kuchlisi'),
+        figure('rain', 'Yomg‘ir, 7 kun', mm(days7), `30 kun: ${mm(days30)}`)
+      ),
+      sunHelp.panel,
       el(
         'div',
         { className: 'gauge-header' },
@@ -1149,21 +1155,11 @@ function renderWeather(ctx, field) {
       !offSeason && yestM3 !== null
         ? el('p', { className: 'row-sub num', text: `Kecha: ${formatNum(yestM3, 1)} m³` })
         : null,
-      hourlyChart
-        ? hourlyChart
-        : el('p', { className: 'note is-muted', text: 'Soatlik issiqlik uchun internet kerak.' }),
-      el(
-        'div',
-        { className: 'kv cols-2' },
-        figure(mm(rain?.rain), `Bugungi yomg‘ir${rainProb}`),
-        figure(rhVal !== null ? `${Math.round(rhVal)}%` : '—', rhLow !== null ? `Havo namligi, eng pasti ${rhLow}%` : 'Havo namligi'),
-        figure(sunVal !== null ? `${formatNum(sunVal, 1)} MJ/m²` : '—', 'Quyosh ', el('span', { className: 'nowrap' }, 'kuchi ', sunHelp.btn)),
-        figure(windVal !== null ? `${Math.round(windVal)} km/soat` : '—', 'Eng kuchli shamol'),
-        figure(mm(days7), 'Oxirgi 7 kundagi yomg‘ir'),
-        figure(mm(days30), 'Oxirgi 30 kundagi yomg‘ir')
-      ),
-      sunHelp.panel,
       el('p', { className: 'field-hint', text: 'Yomg‘ir miqdori ob-havo modelidan. Dalada yomg‘ir o‘lchagich bo‘lsa, o‘sha raqam aniqroq.' })
+    ),
+    el('section', { className: 'sec' }, hourlyChart
+        ? hourlyChart
+        : el('p', { className: 'note is-muted', text: 'Soatlik issiqlik uchun internet kerak.' }))
   );
 }
 
@@ -1184,8 +1180,9 @@ function renderOffSeason(ctx, field, crop, stage, dataTimeText) {
   return el(
     'section',
     { className: 'sec sec-decision tone-ok' },
-    el('p', { className: 'row-sub', text: dataTimeText }),
+    el('div', { className: 'decision-symbol' }, icon('calendar')),
     el('h1', { className: 'sec-title', text: before ? 'Mavsum boshlanmagan' : 'Mavsum tugagan' }),
+    el('p', { className: 'row-sub', text: dataTimeText }),
     isValidIsoDate(nextDate) ? el('p', { text: `${dateLabel}: ${formatDateFullUz(nextDate)}.` }) : null,
     el('p', { text: before ? 'Ekishdan oldin tuproq namligini tekshiring.' : 'Tuproq holatini tekshirib, dalani keyingi mavsumga tayyorlang.' }),
     saline ? el('p', { className: 'note is-warn', text: 'Qishki sho‘r yuvish muddatini va suv me’yorini mahalliy suv mutaxassisi bilan aniqlang.' }) : null,
@@ -1282,6 +1279,7 @@ export function renderHome(container, ctx) {
       el(
         'section',
         { className: 'sec sec-decision tone-bad' },
+        el('div', { className: 'decision-symbol' }, icon('alert')),
         el('h1', { className: 'big', text: isHourFlow ? 'Suv sarfi kerak' : 'Hisobda xatolik' }),
         el('p', {
           className: 'sec-lead',
@@ -1352,11 +1350,10 @@ export function renderHome(container, ctx) {
   );
   const moistureLabel = hasMoistureReading ? 'Tuproq namligi' : 'Tuproq namligi (hisobiy taxmin)';
 
-  const decisionChildren = [
-    el('p', { className: 'row-sub', text: dataTimeText }),
-    el('h1', { className: 'big', text: verdict.headline }),
-    verdict.sub ? el('p', { className: 'sec-lead', text: verdict.sub }) : null,
-    // Immediate alerts directly beneath decision (Override #6)
+  const target = verdict.showVolume ? renderShiftTargets(model, rec, today) : null;
+  const verdictIcon = verdict.isPumpRunning || verdict.isRipeningStop
+    ? 'stop' : { bad: 'alert', warn: 'clock', ok: 'check', accent: 'drop' }[verdict.tone];
+  const alerts = [
     immediateAlerts.length > 0
       ? el(
           'div',
@@ -1364,19 +1361,27 @@ export function renderHome(container, ctx) {
           immediateAlerts.map((a) =>
             el('p', {
               className: `note ${a.severity === 'bad' ? 'is-bad' : a.severity === 'info' ? 'is-info' : 'is-warn'}`,
-              text: a.text,
-            })
+            }, icon(a.severity === 'info' ? 'drop' : 'alert'), el('span', { text: a.text }))
           )
         )
       : null,
-    // Water target (litres + m3 + shift duration)
-    verdict.showVolume ? renderShiftTargets(model, rec, today) : null,
     rec.stage === 'late' && field.cropId === 'cotton' && verdict.showVolume
       ? el('p', {
           className: 'note is-warn',
           text: 'G‘o‘za pishish davrida. Ko‘saklar ochila boshlagan bo‘lsa, sug‘orishdan oldin agronom bilan maslahatlashing.',
         })
       : null,
+  ];
+
+  // The start line above already gives the date.
+  const leadText = target?.start ? verdict.sub?.replace(/^Boshlash: [^.]+\.\s*/, '') : verdict.sub;
+
+  const decisionChildren = [
+    el('div', { className: 'decision-symbol' }, icon(verdictIcon)),
+    el('h1', { className: 'big', text: verdict.headline }),
+    target?.start,
+    leadText ? el('p', { className: 'sec-lead', text: leadText }) : null,
+    target?.dose,
     // Soil moisture bar
     el(
       'div',
@@ -1385,7 +1390,10 @@ export function renderHome(container, ctx) {
         'div',
         { className: 'gauge-header' },
         el('span', { className: 'gauge-label' }, el('span', { text: moistureLabel }), depletionHelp.btn),
-        el('span', { className: `gauge-status ${gauge.cls}`, text: gauge.text })
+        el('span', { className: 'gauge-reading' },
+          gauge.remainingPct === undefined ? null : el('strong', { className: 'moisture-pct num', text: `${gauge.remainingPct}% qoldi` }),
+          el('span', { className: `gauge-status ${gauge.cls}` },
+            icon(gauge.cls === 'is-wet' ? 'drop' : gauge.cls === 'is-ok' ? 'check' : 'alert'), gauge.text))
       ),
       depletionHelp.panel,
       el(
@@ -1403,16 +1411,17 @@ export function renderHome(container, ctx) {
       el('div', { className: 'gauge-scale' }, el('span', { text: 'Quruq' }), el('span', { text: 'Yetarli' }), el('span', { text: 'Ho‘l' })),
       el('p', { className: 'row-sub', text: gauge.desc })
     ),
-    // Primary actions
-    el(
+    el('p', { className: 'row-sub decision-updated', text: dataTimeText }),
+  ];
+
+  const actions = el(
       'div',
-      { className: 'btn-stack' },
+      { className: 'btn-stack home-actions' },
       el('button', {
         type: 'button',
         className: 'btn btn-primary btn-block',
-        text: 'Sug‘ordim',
         onClick: () => openPanel('irrigate'),
-      }),
+      }, icon('check'), el('span', { text: 'Sug‘ordim' })),
       showOpenPumpBtn
         ? el('button', {
             type: 'button',
@@ -1423,19 +1432,17 @@ export function renderHome(container, ctx) {
         : null,
       el(
         'div',
-        { className: 'btn-row' },
+        { className: 'btn-row home-secondary' },
         el('button', {
           type: 'button',
           className: 'btn btn-secondary',
-          text: 'Tuproqni tekshirdim',
           onClick: () => openPanel('moisture'),
-        }),
+        }, icon('soil'), el('span', { text: 'Tuproqni tekshirdim' })),
         el('button', {
           type: 'button',
           className: 'btn',
-          text: 'Eslatma qo‘yish',
           onClick: () => openPanel('reminder'),
-        })
+        }, icon('bell'), el('span', { text: 'Eslatma qo‘yish' }))
       ),
       el('button', {
         type: 'button',
@@ -1443,10 +1450,12 @@ export function renderHome(container, ctx) {
         text: 'Yomg‘ir o‘lchagichim bor — yozish',
         onClick: () => openPanel('rain'),
       })
-    ),
-  ];
+  );
 
   wrap.appendChild(el('section', { className: `sec sec-decision tone-${verdict.tone}` }, decisionChildren));
+  for (const alert of alerts) if (alert) wrap.appendChild(alert);
+  if (target) wrap.appendChild(target.details);
+  wrap.appendChild(actions);
   wrap.appendChild(panelSlot);
 
   // 2. Evaporation headline (Override #1) + hourly heat chart + weather figures

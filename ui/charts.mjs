@@ -7,7 +7,11 @@ function svgEl(tag, attrs = null, ...children) {
   if (attrs) {
     for (const [k, v] of Object.entries(attrs)) {
       if (v === null || v === undefined || v === false) continue;
-      node.setAttribute(k, String(v));
+      if (String(v).startsWith('var(')) {
+        node.setAttribute('style', `${node.getAttribute('style') ?? ''}${k}:${v};`);
+      } else {
+        node.setAttribute(k, String(v));
+      }
     }
   }
   for (const child of children.flat(Infinity)) {
@@ -19,6 +23,28 @@ function svgEl(tag, attrs = null, ...children) {
     }
   }
   return node;
+}
+
+// Shared tangents keep adjacent segments smooth. Limit each tangent to put
+// both Bézier controls in order between the samples, even beside a sharp peak.
+function monotonePath(points) {
+  const slopes = points.slice(1).map(([x, y], i) => (y - points[i][1]) / (x - points[i][0]));
+  const tangents = points.map((_, i) => {
+    const left = slopes[i - 1];
+    const right = slopes[i];
+    if (left === undefined || right === undefined) return left ?? right ?? 0;
+    if (left * right <= 0) return 0;
+    const mean = 2 * left * right / (left + right);
+    return Math.sign(mean) * Math.min(Math.abs(mean), 1.5 * Math.min(Math.abs(left), Math.abs(right)));
+  });
+  let path = `M${points[0].join(' ')}`;
+  for (let i = 1; i < points.length; i += 1) {
+    const [x0, y0] = points[i - 1];
+    const [x1, y1] = points[i];
+    const dx = (x1 - x0) / 3;
+    path += ` C${x0 + dx} ${y0 + tangents[i - 1] * dx} ${x1 - dx} ${y1 - tangents[i] * dx} ${x1} ${y1}`;
+  }
+  return path;
 }
 
 function makeHatchPattern(id, fg, bg, step = 6, angle = 45) {
@@ -76,6 +102,8 @@ export function renderHourlyChart({ rows, summary, nowHour = null, updatedLine =
   const baseLine = padT + plotH;
 
   const hatchId = nextPid('thirst-hatch');
+  const heatId = nextPid('hourly-heat');
+  const areaId = nextPid('hourly-area');
   const titleId = nextPid('hourly-title');
   const thirstFrom = summary && Number.isInteger(summary.thirstFrom) ? summary.thirstFrom : null;
   const thirstTo = summary && Number.isInteger(summary.thirstTo) ? summary.thirstTo : null;
@@ -94,10 +122,18 @@ export function renderHourlyChart({ rows, summary, nowHour = null, updatedLine =
       'aria-labelledby': titleId,
     },
     svgEl('title', { id: titleId }, summaryText),
-    svgEl('defs', null, makeHatchPattern(hatchId, '#C98A00', '#FCF2D4', 7, 45))
+    svgEl('defs', null,
+      makeHatchPattern(hatchId, 'var(--chart-hatch)', 'var(--warn-bg)', 7, 45),
+      svgEl('linearGradient', { id: heatId, x1: 0, x2: 0, y1: padT, y2: baseLine, gradientUnits: 'userSpaceOnUse' },
+        svgEl('stop', { offset: 0, 'stop-color': 'var(--chart-hot)' }),
+        svgEl('stop', { offset: 0.5, 'stop-color': 'var(--chart-green)' }),
+        svgEl('stop', { offset: 1, 'stop-color': 'var(--water)' })),
+      svgEl('linearGradient', { id: areaId, x1: 0, x2: 0, y1: padT, y2: baseLine, gradientUnits: 'userSpaceOnUse' },
+        svgEl('stop', { offset: 0, 'stop-color': 'var(--chart-green)', 'stop-opacity': 0.2 }),
+        svgEl('stop', { offset: 1, 'stop-color': 'var(--water)', 'stop-opacity': 0.03 })))
   );
 
-  // Thirsty hours shaded band (pattern + border + top marker bar, not colour alone)
+  // Thirsty hours shaded band.
   if (thirstFrom !== null && thirstTo !== null && thirstTo > thirstFrom) {
     const bx = xOf(thirstFrom);
     const bx2 = xOf(Math.min(23, thirstTo));
@@ -108,23 +144,20 @@ export function renderHourlyChart({ rows, summary, nowHour = null, updatedLine =
         y: padT,
         width: bw,
         height: plotH,
+        rx: 5,
         fill: `url(#${hatchId})`,
-        stroke: '#8C6100',
-        'stroke-width': 1,
-        'stroke-dasharray': '3,2',
-      })
-    );
-    svg.appendChild(
-      svgEl('line', {
-        x1: bx,
-        y1: padT,
-        x2: bx + bw,
-        y2: padT,
-        stroke: '#8C6100',
-        'stroke-width': 3,
       })
     );
   }
+
+  const sorted = [...list].sort((a, b) => a.hour - b.hour);
+  const points = sorted.map((r) => [xOf(r.hour), yTemp(r.temp)])
+    .filter(([x], i, all) => i === 0 || x !== all[i - 1][0]);
+  const curve = monotonePath(points);
+  svg.appendChild(svgEl('path', {
+    d: `${curve} L${points.at(-1)[0]} ${baseLine} H${points[0][0]} Z`,
+    fill: `url(#${areaId})`,
+  }));
 
   // Thin evaporation bars along bottom (up to 42% of plot height)
   const barMaxH = plotH * 0.42;
@@ -138,7 +171,8 @@ export function renderHourlyChart({ rows, summary, nowHour = null, updatedLine =
         y: baseLine - bh,
         width: 4.4,
         height: bh,
-        fill: '#94B6BE',
+        rx: 2,
+        fill: 'var(--chart-evap)',
       })
     );
   }
@@ -150,36 +184,47 @@ export function renderHourlyChart({ rows, summary, nowHour = null, updatedLine =
       y1: baseLine,
       x2: W - padR,
       y2: baseLine,
-      stroke: '#6A7566',
+      stroke: 'var(--chart-axis)',
       'stroke-width': 1.5,
     })
   );
 
-  // Temperature polyline (crisp 2.5px stroke)
-  const sorted = [...list].sort((a, b) => a.hour - b.hour);
-  const pts = sorted.map((r) => `${xOf(r.hour).toFixed(1)},${yTemp(r.temp).toFixed(1)}`).join(' ');
+  // The vertical gradient follows the actual temperature of each point.
   svg.appendChild(
-    svgEl('polyline', {
-      points: pts,
+    svgEl('path', {
+      d: curve,
       fill: 'none',
-      stroke: '#141914',
-      'stroke-width': 2.5,
+      stroke: `url(#${heatId})`,
+      'stroke-width': 3,
       'stroke-linecap': 'round',
       'stroke-linejoin': 'round',
     })
   );
+  const peak = sorted.find((row) => row.temp === rawMax);
+  const peakX = xOf(peak.hour);
+  const peakY = yTemp(peak.temp);
+  svg.appendChild(svgEl('rect', {
+    x: peakX - 4, y: peakY - 4, width: 8, height: 8, rx: 1,
+    transform: `rotate(45 ${peakX} ${peakY})`,
+    fill: 'var(--chart-hot)', stroke: 'var(--paper)', 'stroke-width': 1.5,
+  }));
 
   // Current hour dot marker
   if (Number.isInteger(nowHour)) {
     const match = sorted.find((r) => r.hour === nowHour);
     if (match) {
+      const x = xOf(match.hour);
+      svg.appendChild(svgEl('line', {
+        x1: x, x2: x, y1: padT, y2: baseLine,
+        stroke: 'var(--water)', 'stroke-width': 1, 'stroke-dasharray': '3 4',
+      }));
       svg.appendChild(
         svgEl('circle', {
           cx: xOf(match.hour),
           cy: yTemp(match.temp),
-          r: 5,
-          fill: '#0B5D6B',
-          stroke: '#FFFFFF',
+          r: 6,
+          fill: match === peak ? 'none' : 'var(--water)',
+          stroke: match === peak ? 'var(--water)' : 'var(--paper)',
           'stroke-width': 2,
         })
       );
@@ -193,11 +238,11 @@ export function renderHourlyChart({ rows, summary, nowHour = null, updatedLine =
       {
         x: 0,
         y: padT + 10,
-        fill: '#3A443A',
-        'font-size': 14,
+        fill: 'var(--ink-2)',
+        'font-size': 16,
         'font-weight': 700,
       },
-      `${Math.round(rawMax)} °C`
+      `${formatNum(rawMax, 0)} °C`
     )
   );
   svg.appendChild(
@@ -206,11 +251,11 @@ export function renderHourlyChart({ rows, summary, nowHour = null, updatedLine =
       {
         x: 0,
         y: baseLine - 2,
-        fill: '#3A443A',
-        'font-size': 14,
+        fill: 'var(--ink-2)',
+        'font-size': 16,
         'font-weight': 700,
       },
-      `${Math.round(rawMin)} °C`
+      `${formatNum(rawMin, 0)} °C`
     )
   );
 
@@ -222,8 +267,8 @@ export function renderHourlyChart({ rows, summary, nowHour = null, updatedLine =
         {
           x: xOf(h),
           y: H - 5,
-          fill: '#3A443A',
-          'font-size': 14,
+          fill: 'var(--ink-2)',
+          'font-size': 16,
           'font-weight': 700,
           'text-anchor': h === 0 ? 'start' : 'middle',
         },
@@ -297,7 +342,7 @@ export function renderPlanChart({ days, evapLabel = 'Bug‘lanish (mm)' }) {
       'aria-labelledby': titleId,
     },
     svgEl('title', { id: titleId }, summaryText),
-    svgEl('defs', null, makeHatchPattern(rainHatchId, '#FFFFFF', '#07414B', 4, 45))
+    svgEl('defs', null, makeHatchPattern(rainHatchId, 'var(--paper)', 'var(--water)', 4, 45))
   );
 
   // Baseline
@@ -307,7 +352,7 @@ export function renderPlanChart({ days, evapLabel = 'Bug‘lanish (mm)' }) {
       y1: baseLine,
       x2: W - padR,
       y2: baseLine,
-      stroke: '#6A7566',
+      stroke: 'var(--chart-axis)',
       'stroke-width': 1.5,
     })
   );
@@ -326,9 +371,8 @@ export function renderPlanChart({ days, evapLabel = 'Bug‘lanish (mm)' }) {
           y: baseLine - h,
           width: barW,
           height: h,
-          fill: '#94B6BE',
-          stroke: '#07414B',
-          'stroke-width': 0.8,
+          fill: 'var(--chart-evap)',
+          rx: 2.5,
         })
       );
     }
@@ -342,8 +386,7 @@ export function renderPlanChart({ days, evapLabel = 'Bug‘lanish (mm)' }) {
           width: barW,
           height: h,
           fill: `url(#${rainHatchId})`,
-          stroke: '#07414B',
-          'stroke-width': 1,
+          rx: 2.5,
         })
       );
     }
@@ -353,9 +396,8 @@ export function renderPlanChart({ days, evapLabel = 'Bug‘lanish (mm)' }) {
       svg.appendChild(
         svgEl('polygon', {
           points: `${cx - 5},6 ${cx + 5},6 ${cx},16`,
-          fill: '#25683D',
-          stroke: '#154A28',
-          'stroke-width': 1,
+          fill: 'var(--ok-border)',
+
         })
       );
       svg.appendChild(
@@ -364,7 +406,7 @@ export function renderPlanChart({ days, evapLabel = 'Bug‘lanish (mm)' }) {
           y1: baseLine + 2,
           x2: cx + step * 0.4,
           y2: baseLine + 2,
-          stroke: '#25683D',
+          stroke: 'var(--ok-border)',
           'stroke-width': 3.5,
         })
       );
@@ -375,14 +417,14 @@ export function renderPlanChart({ days, evapLabel = 'Bug‘lanish (mm)' }) {
   svg.appendChild(
     svgEl(
       'text',
-      { x: 0, y: padT + 10, fill: '#3A443A', 'font-size': 14, 'font-weight': 700 },
+      { x: 0, y: padT + 10, fill: 'var(--ink-2)', 'font-size': 16, 'font-weight': 700 },
       String(Math.round(maxVal))
     )
   );
   svg.appendChild(
     svgEl(
       'text',
-      { x: 0, y: baseLine, fill: '#3A443A', 'font-size': 14, 'font-weight': 700 },
+      { x: 0, y: baseLine, fill: 'var(--ink-2)', 'font-size': 16, 'font-weight': 700 },
       '0'
     )
   );
@@ -392,15 +434,15 @@ export function renderPlanChart({ days, evapLabel = 'Bug‘lanish (mm)' }) {
   const uniqueIdxs = [...new Set(idxs)];
   for (const i of uniqueIdxs) {
     const cx = padL + i * step + step / 2;
-    const shortDate = list[i].date ? formatDateUz(list[i].date) : String(i + 1);
+    const shortDate = list[i].date ? formatDateUz(list[i].date).replace(/(-\p{L}{3})\p{L}{3,}$/u, '$1.') : String(i + 1);
     svg.appendChild(
       svgEl(
         'text',
         {
           x: cx,
           y: H - 5,
-          fill: '#3A443A',
-          'font-size': 14,
+          fill: 'var(--ink-2)',
+          'font-size': 16,
           'font-weight': 700,
           'text-anchor': i === 0 ? 'start' : i === list.length - 1 ? 'end' : 'middle',
         },
@@ -442,9 +484,9 @@ export function renderSoilBar({ sand, silt, clay, stonePct = 0 }) {
   const stoneHatchId = nextPid('stone-hatch');
   const titleId = nextPid('soil-title');
   const parts = [
-    { key: 'sand', label: 'Qum', pct: s, share: s * fine, fill: '#E3C98F' },
-    { key: 'silt', label: 'Chang', pct: si, share: si * fine, fill: '#B8C4B0' },
-    { key: 'clay', label: 'Gil', pct: c, share: c * fine, fill: '#7D5E46' },
+    { key: 'sand', label: 'Qum', pct: s, share: s * fine, fill: 'var(--soil-sand)' },
+    { key: 'silt', label: 'Chang', pct: si, share: si * fine, fill: 'var(--soil-silt)' },
+    { key: 'clay', label: 'Gil', pct: c, share: c * fine, fill: 'var(--soil-clay)' },
     { key: 'stone', label: 'Tosh (alohida)', pct: st, share: Math.min(st, 100), fill: `url(#${stoneHatchId})` },
   ].filter((p) => p.share > 0);
 
@@ -459,7 +501,7 @@ export function renderSoilBar({ sand, silt, clay, stonePct = 0 }) {
       'aria-labelledby': titleId,
     },
     svgEl('title', { id: titleId }, `Tuproq tarkibi: ${summary}`),
-    svgEl('defs', null, makeHatchPattern(stoneHatchId, '#5A6358', '#ECEFE9', 6, 45))
+    svgEl('defs', null, makeHatchPattern(stoneHatchId, 'var(--soil-stone)', 'var(--surface-muted)', 6, 45))
   );
 
   let x = 1;
@@ -471,12 +513,13 @@ export function renderSoilBar({ sand, silt, clay, stonePct = 0 }) {
     svg.appendChild(
       svgEl('rect', {
         x,
-        y: 3,
+        y: 6,
         width: w,
-        height: 30,
+        height: 24,
         fill: p.fill,
-        stroke: '#141914',
-        'stroke-width': 1.5,
+        stroke: 'currentColor',
+        'stroke-width': 1,
+        rx: 4,
       })
     );
     x += w;
@@ -517,7 +560,7 @@ export function renderSeasonTrack({ stageDays, stage, progress = 0, phaseLabels 
   const barY = 26;
   const barH = 18;
   const titleId = nextPid('season-title');
-  const fills = ['#ECEFE9', '#CFE3E7', '#0B5D6B', '#8FA98E'];
+  const fills = ['var(--surface-muted)', 'var(--accent-soft)', 'var(--chart-green)', 'var(--phase-late)'];
   const stageKeys = ['ini', 'dev', 'mid', 'late'];
 
   const summary =
@@ -546,11 +589,10 @@ export function renderSeasonTrack({ stageDays, stage, progress = 0, phaseLabels 
       svgEl('rect', {
         x,
         y: barY,
-        width: w,
+        width: Math.max(1, w - 2),
         height: barH,
         fill: fills[idx],
-        stroke: '#141914',
-        'stroke-width': stage === stageKeys[idx] ? 2.5 : 1.2,
+        rx: 5,
       })
     );
     svg.appendChild(
@@ -559,8 +601,8 @@ export function renderSeasonTrack({ stageDays, stage, progress = 0, phaseLabels 
         {
           x: x + w / 2,
           y: barY + barH + 16,
-          fill: '#141914',
-          'font-size': 14,
+          fill: 'var(--ink)',
+          'font-size': 16,
           'font-weight': stage === stageKeys[idx] ? 800 : 600,
           'text-anchor': 'middle',
         },
@@ -576,7 +618,7 @@ export function renderSeasonTrack({ stageDays, stage, progress = 0, phaseLabels 
     svg.appendChild(
       svgEl('polygon', {
         points: `${mx - 7},4 ${mx + 7},4 ${mx},20`,
-        fill: '#141914',
+        fill: 'var(--ink)',
       })
     );
     svg.appendChild(
@@ -585,7 +627,7 @@ export function renderSeasonTrack({ stageDays, stage, progress = 0, phaseLabels 
         y1: barY - 2,
         x2: mx,
         y2: barY + barH + 2,
-        stroke: '#141914',
+        stroke: 'var(--ink)',
         'stroke-width': 3,
       })
     );
@@ -649,7 +691,7 @@ export function renderCottonWick({ state = 'none', gwDepthM = null, gwText = nul
       'aria-labelledby': titleId,
     },
     svgEl('title', { id: titleId }, `${caption}. ${detail}`),
-    svgEl('defs', null, makeHatchPattern(gravelId, '#6A7566', '#E4E6E0', 7, -45))
+    svgEl('defs', null, makeHatchPattern(gravelId, 'var(--chart-axis)', 'var(--surface-muted)', 7, -45))
   );
 
   // Outer soil cross-section frame
@@ -660,9 +702,7 @@ export function renderCottonWick({ state = 'none', gwDepthM = null, gwText = nul
       width: W - 4,
       height: H - 4,
       rx: 8,
-      fill: '#F6F7F4',
-      stroke: '#6A7566',
-      'stroke-width': 1.5,
+      fill: 'var(--canvas)',
     })
   );
 
@@ -674,9 +714,8 @@ export function renderCottonWick({ state = 'none', gwDepthM = null, gwText = nul
       width: W - 8,
       height: 44,
       rx: 6,
-      fill: '#E7DAC6',
-      stroke: '#8A7459',
-      'stroke-width': 1,
+      fill: 'var(--soil-layer)',
+
     })
   );
 
@@ -689,9 +728,8 @@ export function renderCottonWick({ state = 'none', gwDepthM = null, gwText = nul
       width: W - 8,
       height: H - waterY - 4,
       rx: 6,
-      fill: '#B6DCE4',
-      stroke: '#0B5D6B',
-      'stroke-width': 1.5,
+      fill: 'var(--water-soft)',
+
     })
   );
   // Subtle wave line
@@ -699,7 +737,7 @@ export function renderCottonWick({ state = 'none', gwDepthM = null, gwText = nul
     svgEl('path', {
       d: `M12 ${waterY + 9} Q34 ${waterY + 4} 56 ${waterY + 9} T100 ${waterY + 9} T144 ${waterY + 9} T188 ${waterY + 9} T232 ${waterY + 9} T276 ${waterY + 9}`,
       fill: 'none',
-      stroke: '#07414B',
+      stroke: 'var(--water)',
       'stroke-width': 1.5,
     })
   );
@@ -713,9 +751,7 @@ export function renderCottonWick({ state = 'none', gwDepthM = null, gwText = nul
         width: W - 8,
         height: 36,
         fill: `url(#${gravelId})`,
-        stroke: '#6A7566',
-        'stroke-width': 1,
-        'stroke-dasharray': '4,3',
+        rx: 6,
       })
     );
     svg.appendChild(
@@ -724,8 +760,8 @@ export function renderCottonWick({ state = 'none', gwDepthM = null, gwText = nul
         {
           x: 112,
           y: 75,
-          fill: '#141914',
-          'font-size': 14,
+          fill: 'var(--ink)',
+          'font-size': 16,
           'font-weight': 700,
         },
         'Uzilish / quruq'
@@ -738,7 +774,7 @@ export function renderCottonWick({ state = 'none', gwDepthM = null, gwText = nul
         y1: 70,
         x2: W - 8,
         y2: 70,
-        stroke: '#6A7566',
+        stroke: 'var(--chart-axis)',
         'stroke-width': 2.5,
         'stroke-dasharray': '8,4',
       })
@@ -747,7 +783,7 @@ export function renderCottonWick({ state = 'none', gwDepthM = null, gwText = nul
 
   // Fluffy cotton-wool wick ("paxta") on the left side
   const wickBottom = safeState === 'good' ? waterY + 14 : safeState === 'weak' ? waterY + 2 : 52;
-  const wickFill = safeState === 'good' ? '#D6ECF0' : safeState === 'weak' ? '#EAF3F5' : '#FFFFFF';
+  const wickFill = safeState === 'good' ? 'var(--wick-wet)' : safeState === 'weak' ? 'var(--wick-damp)' : 'var(--paper)';
   svg.appendChild(
     svgEl('rect', {
       x: 40,
@@ -756,8 +792,6 @@ export function renderCottonWick({ state = 'none', gwDepthM = null, gwText = nul
       height: wickBottom - 26,
       rx: 16,
       fill: wickFill,
-      stroke: '#07414B',
-      'stroke-width': 2,
     })
   );
   // Cotton puffs on top
@@ -771,9 +805,8 @@ export function renderCottonWick({ state = 'none', gwDepthM = null, gwText = nul
         cx,
         cy,
         r,
-        fill: '#FFFFFF',
-        stroke: '#07414B',
-        'stroke-width': 1.8,
+        fill: 'var(--paper)',
+
       })
     );
   }
@@ -787,7 +820,7 @@ export function renderCottonWick({ state = 'none', gwDepthM = null, gwText = nul
           y1: waterY + 2,
           x2: ax,
           y2: 40,
-          stroke: '#07414B',
+          stroke: 'var(--water)',
           'stroke-width': 2.5,
           'stroke-dasharray': '5,3',
         })
@@ -795,13 +828,13 @@ export function renderCottonWick({ state = 'none', gwDepthM = null, gwText = nul
       svg.appendChild(
         svgEl('polygon', {
           points: `${ax - 5},45 ${ax + 5},45 ${ax},34`,
-          fill: '#07414B',
+          fill: 'var(--water)',
         })
       );
     }
     if (isSalty) {
       svg.appendChild(
-        svgEl('text', { x: 108, y: 70, fill: '#7A1818', 'font-size': 14, 'font-weight': 800 }, 'Tuz xavfi!')
+        svgEl('text', { x: 108, y: 70, fill: 'var(--bad-ink)', 'font-size': 16, 'font-weight': 800 }, 'Tuz xavfi!')
       );
     }
   } else if (safeState === 'weak') {
@@ -811,7 +844,7 @@ export function renderCottonWick({ state = 'none', gwDepthM = null, gwText = nul
         y1: waterY - 2,
         x2: 57,
         y2: 56,
-        stroke: '#0B5D6B',
+        stroke: 'var(--chart-green)',
         'stroke-width': 2,
         'stroke-dasharray': '4,4',
       })
@@ -819,20 +852,20 @@ export function renderCottonWick({ state = 'none', gwDepthM = null, gwText = nul
     svg.appendChild(
       svgEl('polygon', {
         points: '52,60 62,60 57,50',
-        fill: '#0B5D6B',
+        fill: 'var(--chart-green)',
       })
     );
   }
 
   // Plain labels >= 14px
   svg.appendChild(
-    svgEl('text', { x: 112, y: 31, fill: '#141914', 'font-size': 14, 'font-weight': 700 }, 'Ildiz qatlami')
+    svgEl('text', { x: 112, y: 31, fill: 'var(--ink)', 'font-size': 16, 'font-weight': 700 }, 'Ildiz qatlami')
   );
-  const waterLabel = Number.isFinite(gwDepthM)
-    ? `Sizot suvi: ${gwText ?? `${formatNum(gwDepthM, 1)} m`}`
-    : 'Sizot suvi';
+  const depth = Number.isFinite(gwDepthM) ? gwText ?? `${formatNum(gwDepthM, 1)} m` : null;
   svg.appendChild(
-    svgEl('text', { x: 112, y: waterY + 28, fill: '#07414B', 'font-size': 14, 'font-weight': 800 }, waterLabel)
+    svgEl('text', { x: 16, y: waterY + 29, fill: 'var(--water)', 'font-size': 16, 'font-weight': 800 },
+      depth ? 'Sizot suvi: ' : 'Sizot suvi',
+      depth)
   );
 
   return el(

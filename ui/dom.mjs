@@ -1,5 +1,34 @@
 import { diffDays, mapDepthText, weekday } from '../engine/index.mjs';
 
+const ICON_PATHS = {
+  drop: 'M12 3s6 7.1 6 11.5a6 6 0 0 1-12 0C6 10.1 12 3 12 3Z',
+  clock: 'M12 7v5l3 2m5-2a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z',
+  calendar: 'M5 6h14a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1Zm3-2v4m8-4v4M4 11h16',
+  check: 'm8 12 2.6 2.6L16 9m4 3a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z',
+  alert: 'M12 8v5m0 3h.01M10.4 4.8a1.8 1.8 0 0 1 3.2 0l7 12a1.8 1.8 0 0 1-1.6 2.7H5a1.8 1.8 0 0 1-1.6-2.7Z',
+  stop: 'M9 9h6v6H9Zm11 3a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z',
+  soil: 'M12 3s3 3.5 3 5.4a3 3 0 1 1-6 0C9 6.5 12 3 12 3ZM3 15c2 0 2.5 1 4.5 1s2.5-1 4.5-1 2.5 1 4.5 1 2.5-1 4.5-1M3 19c2 0 2.5 1 4.5 1s2.5-1 4.5-1 2.5 1 4.5 1 2.5-1 4.5-1',
+  bell: 'M10 20a2.3 2.3 0 0 0 4 0M5 17h14l-2-3v-3a5 5 0 1 0-10 0v3Z',
+  sun: 'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M19 5l-1.5 1.5m-11 11L5 19m11-7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z',
+  moon: 'M20.5 15A8.6 8.6 0 0 1 9 3.5 8.6 8.6 0 1 0 20.5 15Z',
+  rain: 'M6 14a3 3 0 0 1 0-6 5 5 0 0 1 9.5-.2A3.3 3.3 0 1 1 17 14H6Zm3 3-1 2m5-2-1 2m5-2-1 2',
+  wind: 'M3 8h12a2.5 2.5 0 1 0-2.4-3M3 12h16a2 2 0 1 0 0-4M3 16h10a2.5 2.5 0 1 1-2.4 3',
+  evap: 'M4 20h16M7 16c-2-2 2-3 0-5m5 5c-3-3 3-5 0-9m5 9c-2-2 2-3 0-5',
+  chevron: 'm7 10 5 5 5-5',
+};
+
+export function icon(name) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('class', `ui-icon icon-${name}`);
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS(ns, 'path');
+  path.setAttribute('d', ICON_PATHS[name]);
+  svg.appendChild(path);
+  return svg;
+}
+
 export function el(tag, attrs = null, ...children) {
   const node = document.createElement(tag);
   if (attrs) {

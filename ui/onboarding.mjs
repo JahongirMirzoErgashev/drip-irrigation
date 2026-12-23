@@ -299,7 +299,7 @@ export function renderOnboarding(container, ctx) {
   function draw() {
     clear(root);
     const sec = el('section', { className: 'sec' });
-    sec.appendChild(renderHeader());
+    const hero = el('section', { className: 'sec sec-decision tone-accent onboarding-hero' }, renderHeader());
 
     let readPosition;
     if (step === 1) {
@@ -391,7 +391,7 @@ export function renderOnboarding(container, ctx) {
         },
       });
 
-      sec.appendChild(el('h1', { className: 'big', text: 'Dala qayerda?' }));
+      hero.appendChild(el('h1', { className: 'big', text: 'Dala qayerda?' }));
       sec.appendChild(el('p', { className: 'sec-lead', text: 'Ob-havo va tuproqni shu joyga qarab topamiz.' }));
       sec.appendChild(gpsBtn);
       sec.appendChild(el('div', { className: 'field-group' }, el('label', { for: 'ob-region', text: 'Yoki viloyatni tanlang' }), regionSelect, coordNote, mapHint, coords.node));
@@ -416,7 +416,7 @@ export function renderOnboarding(container, ctx) {
         },
       });
 
-      sec.appendChild(el('h1', { className: 'big', text: 'Nima ekasiz va qachon?' }));
+      hero.appendChild(el('h1', { className: 'big', text: 'Nima ekasiz va qachon?' }));
       sec.appendChild(
         el(
           'div',
@@ -477,7 +477,7 @@ export function renderOnboarding(container, ctx) {
         },
       });
 
-      sec.appendChild(el('h1', { className: 'big', text: 'Maydoni qancha?' }));
+      hero.appendChild(el('h1', { className: 'big', text: 'Maydoni qancha?' }));
       sec.appendChild(
         el(
           'div',
@@ -532,7 +532,7 @@ export function renderOnboarding(container, ctx) {
       );
     } else if (step === 4 && mapPlace()) {
       const place = mapPlace();
-      sec.appendChild(el('h1', { className: 'big', text: 'Tuproq va sizot suvi?' }));
+      hero.appendChild(el('h1', { className: 'big', text: 'Tuproq va sizot suvi?' }));
       sec.appendChild(el('div', { className: 'note is-ok' },
         el('strong', { text: `Xaritadan topildi: ${place.gmr}-gidromodul rayoni` }),
         place.district ? el('span', { text: `Joyi: ${place.district}.` }) : null,
@@ -547,7 +547,7 @@ export function renderOnboarding(container, ctx) {
       }));
     } else if (step === 4) {
       ensureSoilFetch();
-      sec.appendChild(el('h1', { className: 'big', text: 'Tuproq va sizot suvi?' }));
+      hero.appendChild(el('h1', { className: 'big', text: 'Tuproq va sizot suvi?' }));
 
       if (soilState.status === 'loading') {
         sec.appendChild(el('p', { className: 'note is-info', text: 'Xaritadan tuproq taxmini olinmoqda... Kutmasdan o‘zingiz ham tanlashingiz mumkin.' }));
@@ -650,7 +650,7 @@ export function renderOnboarding(container, ctx) {
         )
       );
     } else if (step === 5) {
-      sec.appendChild(el('h1', { className: 'big', text: 'Nasos va suv sarfi?' }));
+      hero.appendChild(el('h1', { className: 'big', text: 'Nasos va suv sarfi?' }));
       sec.appendChild(el('p', { className: 'sec-lead', text: 'Soatni aniq hisoblash uchun kerak. Bilmasangiz ham hozir saqlay olasiz.' }));
       const options = [
         { id: 'meter', label: 'Hisoblagich' },
@@ -823,6 +823,7 @@ export function renderOnboarding(container, ctx) {
     );
     sec.appendChild(navBtns);
 
+    root.appendChild(hero);
     root.appendChild(sec);
   }
 

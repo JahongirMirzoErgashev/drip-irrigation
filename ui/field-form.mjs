@@ -69,7 +69,7 @@ export function renderFieldForm(container, ctx, options = {}) {
   wrap.appendChild(
     el(
       'section',
-      { className: 'sec' },
+      { className: 'sec sec-decision tone-accent' },
       el('div', { className: 'gauge-header' },
         el('h1', { className: 'sec-title', text: isEdit ? 'Dalani tahrirlash' : 'Yangi dala' }),
         el('button', { type: 'button', className: 'btn', text: 'Bekor qilish', onClick: () => exitForm(isEdit ? 'field' : 'today') })

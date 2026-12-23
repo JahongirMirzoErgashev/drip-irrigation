@@ -47,85 +47,85 @@ export function renderGuide(container, ctx) {
       topic('1. Dalani qanday qo‘shaman?',
         p('Ilova 5 ta savol beradi. Bilmagan joyingizda «Bilmayman» ni bosing, keyin to‘ldirsangiz ham bo‘ladi.'),
         sub('1-savol. Dala qayerda?'),
-        shot('joy', 640, 1038, 'Dala joyini tanlash ekrani', [
-          [90, 31.7, 'Dalaning o‘zida turgan bo‘lsangiz, shuni bosing. Telefon ruxsat so‘raydi, ruxsat bering.'],
-          [83, 47.4, 'Dalada bo‘lmasangiz, viloyatni tanlang. Bunda hisob taxminiyroq bo‘ladi va xaritadagi rayon chiqmaydi.'],
-          [91, 92.7, 'Keyingi savolga o‘tish.'],
+        shot('joy', 640, 1093, 'Dala joyini tanlash ekrani', [
+          [86.5, 36.5, 'Dalaning o‘zida turgan bo‘lsangiz, shuni bosing. Telefon ruxsat so‘raydi, ruxsat bering.'],
+          [86.5, 51.4, 'Dalada bo‘lmasangiz, viloyatni tanlang. Bunda hisob taxminiyroq bo‘ladi va xaritadagi rayon chiqmaydi.'],
+          [89.1, 94.1, 'Keyingi savolga o‘tish.'],
         ]),
         sub('2 va 3-savol. Ekin, sana, maydon'),
         p('Ekinni bosing va ekkan sanangizni to‘g‘ri qo‘ying: ekinning davri va suvga ehtiyoji shu sanadan hisoblanadi. Maydonni gektar yoki sotixda yozing.'),
         sub('4-savol. Tuproq va sizot suvi'),
         p('Dala Andijon, Namangan yoki Farg‘onada bo‘lsa va aniq joyini bergan bo‘lsangiz, gidromodul rayoni, tuproq va sizot suvi xaritadan o‘zi chiqadi. To‘g‘ri bo‘lsa, «Keyingisi» ni bosing. Boshqa joylarda quyidagi ekran ochiladi:'),
-        shot('tuproq', 640, 1080, 'Tuproq va sizot suvini kiritish ekrani', [
-          [83, 42.5, 'Tuproq turini tanlang. Tagida uning qanday bo‘lishi yozilgan.'],
-          [74, 69.5, 'Yaqin quduq yoki zovurda suv necha metr pastda tursa, shuni yozing. Sizot suvi yuza bo‘lsa, ekin suvning bir qismini pastdan oladi.'],
-          [91, 78.5, 'Bilmasangiz, shuni bosing. Lekin keyin aniqlab yozing: bu raqam natijani ancha o‘zgartiradi.'],
+        shot('tuproq', 640, 1243, 'Tuproq va sizot suvini kiritish ekrani', [
+          [88.2, 46.5, 'Tuproq turini tanlang. Tagida uning qanday bo‘lishi yozilgan.'],
+          [73.6, 69.9, 'Yaqin quduq yoki zovurda suv necha metr pastda tursa, shuni yozing. Sizot suvi yuza bo‘lsa, ekin suvning bir qismini pastdan oladi.'],
+          [86.5, 77.9, 'Bilmasangiz, shuni bosing. Lekin keyin aniqlab yozing: bu raqam natijani ancha o‘zgartiradi.'],
         ]),
         sub('5-savol. Tizim qancha suv beradi?'),
-        shot('sarf', 640, 1080, 'Tizim suv sarfini kiritish ekrani', [
-          [92, 27.5, 'Suv hisoblagichi bo‘lsa «Hisoblagich», bo‘lmasa «Tomizgich» ni tanlang.'],
-          [58, 57.5, 'Bitta tomizgich soatiga necha litr berishi. Odatda shlang yoki uning qadog‘ida yozilgan.'],
-          [70, 73, 'Ikki shlang qatori orasi necha metr.'],
-          [70, 88.5, 'Shlangdagi ikki tomizgich orasi necha metr.'],
+        shot('sarf', 640, 1083, 'Tizim suv sarfini kiritish ekrani', [
+          [89.1, 37, 'Suv hisoblagichi bo‘lsa «Hisoblagich», bo‘lmasa «Tomizgich» ni tanlang.'],
+          [61.2, 64.2, 'Bitta tomizgich soatiga necha litr berishi. Odatda shlang yoki uning qadog‘ida yozilgan.'],
+          [73.6, 79.4, 'Ikki shlang qatori orasi necha metr.'],
+          [73.6, 94.6, 'Shlangdagi ikki tomizgich orasi necha metr.'],
         ]),
         p('Shu ekranning pastida dala necha shiftga (navbatga) bo‘linishini tanlang va «Saqlash» ni bosing.'),
         note('Suv sarfini yozmasangiz, ilova necha m³ kerakligini aytadi, lekin necha soat sug‘orishni aniq ayta olmaydi.', 'warn')
       ),
 
       topic('2. «Bugun» — har kuni shuni oching',
-        shot('bugun', 640, 916, 'Bugun bo‘limining yuqori qismi', [
-          [86, 20, 'Asosiy javob. Qolganini o‘qimasangiz ham bo‘ladi.'],
-          [30, 74, 'Qaysi kuni va soatda boshlash.'],
-          [50, 74, 'Tizim necha soat ishlashi kerak.'],
-          [83, 70, 'Dalaga jami qancha suv berish.'],
-          [46, 88, 'Dala bo‘laklarga bo‘lingan bo‘lsa, har birining vaqti va suvi.'],
+        shot('bugun', 640, 1557, 'Bugun bo‘limining yuqori qismi', [
+          [74.6, 6.9, 'Asosiy javob. Qolganini o‘qimasangiz ham bo‘ladi.'],
+          [11.1, 13.6, 'Qaysi kuni va soatda boshlash.'],
+          [87.8, 24.8, 'Tizim necha soat ishlashi kerak.'],
+          [42.2, 31.2, 'Dalaga jami qancha suv berish.'],
+          [66.6, 82, 'Dala bo‘laklarga bo‘lingan bo‘lsa, har birining vaqti va suvi.'],
         ]),
         p('Pastroqda bugun daladan qancha suv bug‘lanishi, soatma-soat harorat, eng chanqoq soatlar, yomg‘ir, havo namligi, quyosh, shamol va bugungi ishlar turadi. «Nega shunday?» ni bossangiz, hisob qanday chiqqanini ko‘rasiz.'),
         note('«Eng chanqoq soatlar» sug‘orish vaqti emas. Suvni ilova ko‘rsatgan «Boshlash» vaqtida bering.')
       ),
 
       topic('3. Sug‘ordim, endi nima qilaman?',
-        shot('tugmalar', 640, 662, 'Bugun bo‘limidagi tugmalar', [
-          [92, 14, 'Tuproqdagi suv zaxirasi. Yashil chiziq tugab borsa, sug‘orish yaqin.'],
-          [92, 58, 'Har safar sug‘organingizda bosing.'],
-          [44, 70, 'Tuproqni qo‘lda tekshirganda bosing.'],
-          [92, 70, 'Telefon kalendariga eslatma qo‘yadi. Reja o‘zgarsa, eskisini o‘chirib, yangisini qo‘ying.'],
+        shot('tugmalar', 640, 1386, 'Bugun bo‘limidagi tugmalar', [
+          [67.9, 10.3, 'Tuproqdagi suv zaxirasi. Oq nuqta «Quruq» tomonga surilsa, sug‘orish yaqin.'],
+          [90.4, 76.4, 'Har safar sug‘organingizda bosing.'],
+          [45.8, 82.6, 'Tuproqni qo‘lda tekshirganda bosing.'],
+          [92.8, 82.6, 'Telefon kalendariga eslatma qo‘yadi. Reja o‘zgarsa, eskisini o‘chirib, yangisini qo‘ying.'],
         ]),
         sub('Sug‘orishni yozish'),
-        shot('sugordim', 640, 782, 'Sug‘orishni yozish oynasi', [
-          [46, 21, 'Vaqtni bilsangiz «Soat bilan», hisoblagich raqamini bilsangiz «m³ bilan».'],
-          [94, 49, 'Rejadagidek sug‘organ bo‘lsangiz, bir bosishda yoziladi.'],
-          [72, 75, 'Kecha sug‘organ bo‘lsangiz, sanani o‘zgartiring.'],
-          [45, 90, 'Oxirida albatta «Saqlash» ni bosing.'],
+        shot('sugordim', 640, 857, 'Sug‘orishni yozish oynasi', [
+          [46.5, 22.8, 'Vaqtni bilsangiz «Soat bilan», hisoblagich raqamini bilsangiz «m³ bilan».'],
+          [61.1, 60, 'Rejadagidek sug‘organ bo‘lsangiz, bir bosishda yoziladi.'],
+          [74.7, 79, 'Kecha sug‘organ bo‘lsangiz, sanani o‘zgartiring.'],
+          [46.5, 92.5, 'Oxirida albatta «Saqlash» ni bosing.'],
         ]),
         sub('Haftada bir marta tuproqni tekshiring'),
-        shot('namlik', 640, 1026, 'Tuproqni qo‘lda tekshirish oynasi', [
-          [53, 22, 'Tomizgich tagidan 20 sm kovlab, bir hovuch tuproq oling va siqing.'],
-          [92, 69.5, 'O‘xshashini tanlang va pastdagi «Saqlash» ni bosing. Hisob dalangizga moslanadi.'],
+        shot('namlik', 640, 1372, 'Tuproqni qo‘lda tekshirish oynasi', [
+          [93, 12.4, 'Tomizgich tagidan 20 sm kovlab, bir hovuch tuproq oling va siqing.'],
+          [85.4, 55.7, 'O‘xshashini tanlang va pastdagi «Saqlash» ni bosing. Hisob dalangizga moslanadi.'],
         ])
       ),
 
       topic('4. «Prognoz» va suv arizasi',
-        shot('prognoz', 640, 430, '15 kunlik bug‘lanish, yomg‘ir va sug‘orish kunlari', [
-          [33, 12, 'Yashil uchburchak: sug‘orish kuni.'],
-          [7, 42, 'Och ustun: shu kuni bug‘lanadigan suv.'],
-          [61, 25, 'To‘q ustun: yomg‘ir.'],
+        shot('prognoz', 640, 434, '15 kunlik bug‘lanish, yomg‘ir va sug‘orish kunlari', [
+          [34, 14.3, 'Yashil uchburchak: sug‘orish kuni.'],
+          [17.2, 48, 'Och ustun: shu kuni bug‘lanadigan suv.'],
+          [55, 27.1, 'To‘q ustun: yomg‘ir.'],
         ]),
         p('Pastda har bir kunning bug‘lanishi, yomg‘iri, havo namligi va harorati alohida yozilgan. Birinchi 5–7 kun aniqroq, 10 kundan keyingisi taxminiy.'),
         sub('Suv arizasi'),
-        shot('ariza', 640, 634, 'Suv arizasi bo‘limi', [
-          [51, 37, 'Suv kerak bo‘ladigan kunlar.'],
-          [70, 37, 'Shu kunlarga jami qancha suv so‘rash.'],
-          [53, 52.5, 'Arizani qachon topshirish. Suv olishdan 10 kun oldin beriladi.'],
-          [91, 88, 'Tayyor matnni nusxalaydi. Uni suv tashkilotingizga o‘zingiz yuborasiz, ilova yubormaydi.'],
+        shot('ariza', 640, 676, 'Suv arizasi bo‘limi', [
+          [60.8, 38.4, 'Suv kerak bo‘ladigan kunlar.'],
+          [80.6, 45.1, 'Shu kunlarga jami qancha suv so‘rash.'],
+          [55, 53, 'Arizani qachon topshirish. Suv olishdan 10 kun oldin beriladi.'],
+          [87.4, 86.4, 'Tayyor matnni nusxalaydi. Uni suv tashkilotingizga o‘zingiz yuborasiz, ilova yubormaydi.'],
         ])
       ),
 
       topic('5. «Ekin» — o‘g‘it va dala ishlari',
-        shot('ekin', 640, 910, 'Ekin bo‘limining yuqori qismi', [
-          [90, 13, 'Ekin hozir qaysi davrda.'],
-          [60, 46, 'Qora chiziq: bugungi kun mavsumning qayerida.'],
-          [92, 81, 'Bu davrda suv qanchalik muhim.'],
+        shot('ekin', 640, 1248, 'Ekin bo‘limining yuqori qismi', [
+          [82.8, 12.8, 'Ekin hozir qaysi davrda.'],
+          [51.7, 45.5, 'Qora chiziq: bugungi kun mavsumning qayerida.'],
+          [87.4, 67.7, 'Bu davrda suv qanchalik muhim.'],
         ]),
         p('Pastda hozirgi ishlar, o‘g‘it miqdori (shu dalaga necha kg), keyingi sanalar va kelasi mavsum ekish muddati bor. Ishni qilgach «Bajarildi» ni bosing.'),
         p('Ekin gullagani yoki boshqa davrga o‘tganini ko‘rsangiz, «Bugun ko‘rdim» ni bosing. Shunda sanalar sizning dalangizga moslanadi.'),
@@ -162,6 +162,10 @@ export function renderGuide(container, ctx) {
             el('dt', { className: 'dict-term', text: when }), el('dd', { className: 'dict-def', text: what }))))
       ),
 
+      topic('Ko‘rinishni o‘zgartirish',
+        p('Yuqoridagi tishli g‘ildirak tugmasini bosing va «Klassik» yoki «Liquid Glass» ni tanlang. Klassik quyoshda aniqroq o‘qiladi. Hisob va yozuvlaringiz o‘zgarmaydi.')
+      ),
+
       topic('Tushunarsiz so‘zlar',
         el('dl', { className: 'dict-list' },
           [
@@ -179,7 +183,7 @@ export function renderGuide(container, ctx) {
 
       topic('Muammo bo‘lsa',
         sub('«Internet yo‘q» deb yozyapti'),
-        p('Ilova saqlangan yoki o‘rtacha ob-havo bilan ishlayveradi. Internet kelgach, yuqoridagi dumaloq nuqtani bosing.'),
+        p('Ilova saqlangan yoki o‘rtacha ob-havo bilan ishlayveradi. Internet kelgach, yuqoridagi aylana strelkali tugmani bosing.'),
         sub('Suv juda ko‘p yoki kam chiqyapti'),
         p('Avval maydon, sizot suvi chuqurligi va suv sarfini tekshiring. Keyin tuproqni qo‘lda ko‘rib, «Tuproqni tekshirdim» ga yozing. Tuproq ho‘l bo‘lsa, ilova aytsa ham sug‘ormang.'),
         sub('Sug‘orishni noto‘g‘ri yozib qo‘ydim'),

@@ -1,4 +1,4 @@
-import { clear, el, formatDayLabelUz, formatM3, formatNum, tashkentDateFromIso } from './dom.mjs';
+import { clear, el, formatDayLabelUz, formatM3, formatNum, icon, tashkentDateFromIso } from './dom.mjs';
 import { isPumpOffConfirmed } from './bridge-client.mjs';
 import { hoursText } from '../engine/hydraulics.mjs';
 
@@ -446,7 +446,7 @@ export function renderRunningBar(container, ctx) {
     return;
   }
   container.hidden = false;
-  container.className = 'cp-running-bar';
+  container.className = 'running-bar cp-running-bar';
 
   const status = pump.status;
   const phase = status?.phase;
@@ -514,7 +514,7 @@ export function renderRunningBar(container, ctx) {
       el(
         'div',
         { className: 'cp-running-info' },
-        el('div', { className: 'cp-running-title', text: titleText }),
+        el('div', { className: 'cp-running-title' }, icon('stop'), el('span', { text: titleText })),
         el('div', { className: 'cp-running-sub', text: subText })
       ),
       stopBtn
@@ -572,12 +572,12 @@ function resumeText(status) {
 
 function renderAbsent(ctx, redraw) {
   if (ctx?.pump?.state === 'unknown') {
-    return [el('section', { className: 'sec card' }, el('h1', { text: 'Nasos qutisi qidirilmoqda…' }))];
+    return [el('section', { className: 'sec sec-decision tone-accent' }, el('h1', { text: 'Nasos qutisi qidirilmoqda…' }))];
   }
   return [
     el(
       'section',
-      { className: 'sec card' },
+      { className: 'sec sec-decision tone-warn' },
       el('div', { className: 'cp-item-head' },
         el('h1', { text: 'Nasos qutisi topilmadi' }),
         el('span', { className: 'pill is-muted', text: 'Ulanmagan' })
@@ -596,7 +596,9 @@ function renderAbsent(ctx, redraw) {
       el('p', {
         className: 'field-hint',
         text: 'Quti o‘rnatilgach, telefonni o‘sha Wi-Fi ga ulang va usta bergan manzilni brauzerda oching.',
-      }),
+      })
+    ),
+    el('section', { className: 'sec' },
       renderElectricianWarning(),
       el('details', { className: 'fold' },
         el('summary', { text: 'Usta uchun' }),
@@ -689,7 +691,7 @@ function renderUnpaired(ctx, redraw) {
     renderStopFeedback(),
     el(
       'section',
-      { className: 'sec card' },
+      { className: 'sec sec-decision tone-accent' },
       el('div', { className: 'cp-item-head' },
         el('h1', { text: 'Nasos qutisini ulash' }),
         el('span', { className: 'pill is-warn', text: 'Ulanmagan' })
@@ -697,10 +699,9 @@ function renderUnpaired(ctx, redraw) {
       el('p', {
         className: 'sec-lead',
         text: 'Bu telefon nasos qutisini boshqarishi uchun uni 8 xonali kod bilan tasdiqlang.',
-      }),
-      form,
-      renderElectricianWarning()
+      })
     ),
+    el('section', { className: 'sec' }, form, renderElectricianWarning()),
     el('p', {
       className: 'cp-safety-footer',
       text: CONNECTION_NOTE_UZ,
@@ -747,7 +748,7 @@ function renderPhaseCard(phase, status, pump, redraw) {
   const isStarting = phase === 'starting';
   return el(
     'section',
-    { className: 'sec card', 'aria-live': 'polite' },
+    { className: 'sec pump-active-card', 'aria-live': 'polite' },
     el('div', { className: 'cp-item-head' },
       el('h2', {
         className: 'sec-title',
@@ -823,7 +824,7 @@ function renderRunningCard(running, status, ctx, pump, redraw) {
 
   return el(
     'section',
-    { className: 'sec card', 'aria-live': 'polite' },
+    { className: 'sec pump-active-card', 'aria-live': 'polite' },
     el('div', { className: 'cp-item-head' },
       el('h2', {
         className: 'sec-title',
@@ -2013,7 +2014,7 @@ export function renderPump(container, ctx) {
     view.appendChild(
       el(
         'section',
-        { className: 'sec card' },
+        { className: 'sec sec-decision tone-accent' },
         el('div', { className: 'cp-item-head' },
           el('h1', { text: 'Nasos boshqaruvi' }),
           el('span', { className: 'pill is-ok', text: 'Ulangan' })

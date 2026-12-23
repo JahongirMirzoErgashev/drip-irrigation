@@ -18,13 +18,13 @@ export function renderAbout(container, ctx) {
 
   container.appendChild(
     el('div', { className: 'view' },
-      el('section', { className: 'sec' },
+      el('section', { className: 'sec sec-decision tone-accent' },
         el('div', { className: 'gauge-header' },
           el('h1', { className: 'sec-title', text: 'Ma’lumot va manbalar' }),
           ctx ? el('button', { type: 'button', className: 'btn', text: 'Dala', onClick: () => ctx.navigate('field') }) : null
         ),
         el('p', {
-          text: 'Tomchi ildiz qatlamidagi suvni oddiy kirim-chiqim kabi hisoblaydi: har kuni bug‘langan suv ayiriladi, yomg‘ir, sizot suvidan ko‘tarilgan suv va siz yozgan sug‘orish qo‘shiladi.',
+          text: 'Drip Irrigation ildiz qatlamidagi suvni oddiy kirim-chiqim kabi hisoblaydi: har kuni bug‘langan suv ayiriladi, yomg‘ir, sizot suvidan ko‘tarilgan suv va siz yozgan sug‘orish qo‘shiladi.',
         }),
         el('p', {
           className: 'field-hint',
