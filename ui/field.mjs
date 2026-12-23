@@ -1,4 +1,4 @@
-import {ledger} from './ledger.mjs';
+import {ledger,eventHours,eventVolumeM3} from './ledger.mjs';
 import {boundaryEditor} from './boundary.mjs';
 import { CROPS, SOILS, hoursText, systemFlowM3h } from '../engine/index.mjs';
 import { renderCottonWick, renderSoilBar } from './charts.mjs';
@@ -15,7 +15,7 @@ import {
   formatDateFullUz,
   formatDateUz,
   formatIntSpaced,
-  formatNum,
+  formatNum, formatM3,
   groundwaterText,
   helpControl,
 } from './dom.mjs';
@@ -412,13 +412,12 @@ export function renderField(container, ctx) {
         : el('p', {
             className: 'row-sub',
             text:
-              sat?.status === 'error'
-                ? 'Yo‘ldosh xizmati javob bermadi — ilova keyinroq o‘zi qayta so‘raydi.'
-                : ['before', 'after'].includes(model?.field?.stage)
-                  ? 'Hozir dalada ekin yo‘q. Rasm ekin o‘sayotgan paytda yuklanadi.'
-                  : sat?.status === 'none'
-                    ? 'Oxirgi rasmlarda bulut bor edi. Ilova har kuni yangi rasmni tekshiradi.'
-                    : 'Internet ulanganda yuklanadi.',
+              ['before','after'].includes(model?.field?.stage) ? 'Hozir dalada ekin yo‘q. Rasm ekin o‘sayotgan paytda yuklanadi.'
+                : globalThis.navigator?.onLine===false ? 'Internet yo‘q. Yo‘ldosh rasmini yuklab bo‘lmadi.'
+                : sat?.status==='error' ? 'Yo‘ldosh xizmati javob bermadi. Keyinroq qayta urinib ko‘ring.'
+                : sat?.status==='cloudy' ? 'Ko‘rilgan yo‘ldosh tasvirida bulut bor.'
+                : sat?.status==='loading' ? 'Yo‘ldosh tasviri tekshirilmoqda.'
+                : 'Tahlil uchun yaroqli yo‘ldosh tasviri topilmadi.',
           }),
       el('p', { className: 'row-sub', text: 'Bu faqat belgi — suv me’yorini o‘zgartirmaydi.' })
     )
@@ -446,8 +445,9 @@ export function renderField(container, ctx) {
               if (e.type === 'irrigation') {
                 label = 'Sug‘orish';
                 const parts = [];
-                if (Number.isFinite(e.m3)) parts.push(`${formatNum(e.m3, 1)} m³`);
-                if (Number.isFinite(e.hours)) parts.push(hoursText(e.hours));
+                const volume=eventVolumeM3(e,field);
+                if(volume>0)parts.push(formatM3(volume));
+                if(eventHours(e)!=null)parts.push(hoursText(eventHours(e)));
                 if (parts.length) sub += ` · ${parts.join(' · ')}`;
               } else if (e.type === 'moisture') {
                 label = 'Tuproq tekshiruvi';

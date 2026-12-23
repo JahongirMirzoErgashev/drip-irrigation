@@ -1,5 +1,5 @@
 import {shapeKey} from './ui/boundary.mjs';
-import {fieldQueue,newSeason} from './ui/ledger.mjs';
+import {fieldQueue,newSeason,correctSeason,sameReading} from './ui/ledger.mjs';
 import { diffDays } from './engine/index.mjs';
 import { initLookControls } from './ui/look.mjs';
 import {
@@ -709,7 +709,14 @@ function stampField(field, previous) {
   return stripComputed({ ...field, updatedAt: new Date(now).toISOString() });
 }
 
-function saveField(rawField, isNew, initialEvent = null) {
+function staleEdit(field,original) {
+  if (original && fieldRevision(field) === fieldRevision(original) &&
+      JSON.stringify(field)===JSON.stringify(original)) return false;
+  showBanner('Boshqa oynada dala o‘zgargan. Saqlanmadi. Sahifani yangilab qayta kiriting.', 'error');
+  return true;
+}
+
+function saveField(rawField, isNew, initialEvent = null, mode='correct',original=null) {
   if (rawField.gwSource === 'map' && state.gmrMap) { // the field may have moved
     const place = placeAt(rawField.lat, rawField.lon);
     rawField = { ...rawField, gwDepthM: place?.gwDepthM ?? null, gwSource: place ? 'map' : null };
@@ -721,8 +728,16 @@ function saveField(rawField, isNew, initialEvent = null) {
       showBanner('Dala o‘zgargan. Dalalar ro‘yxatini tekshiring.');
       return false;
     }
+    if(!isNew && staleEdit(previous,original))return false;
     const moved=previous&&(previous.lat!==rawField.lat||previous.lon!==rawField.lon);
-    const seasonChange=previous && previous.startDate!==rawField.startDate ? {book:newSeason(previous,rawField.startDate)} : {};
+    const seasonChange={};
+    if(previous && previous.startDate!==rawField.startDate){
+      seasonChange.book=mode==='new'?newSeason(previous,rawField.startDate):correctSeason(previous,rawField.startDate);
+      if(!seasonChange.book){
+        showBanner('Yangi sana boshqa mavsumga to‘g‘ri keladi yoki mavsum yakunidan keyin.', 'error');
+        return false;
+      }
+    }
     const field = stampField({...previous,...rawField,...seasonChange,...(moved?{boundary:null,satellite:false}:{})}, previous);
     if (isNew) {
       data.fields.push(field);
@@ -743,16 +758,13 @@ function saveField(rawField, isNew, initialEvent = null) {
   return true;
 }
 
-function patchField(id, props) {
+function patchField(id, props, original) {
   if (state.isDemo || !props || typeof props !== 'object') return false;
   if (!changeDataset((data) => {
     const index = data.fields.findIndex((field) => field.id === id);
     if (index < 0) return false;
     const field = data.fields[index];
-    const edited=state.fields.find(f=>f.id===id);
-    if (edited && fieldRevision(field)>fieldRevision(edited)){
-      showBanner('Boshqa oynada o‘zgarish bor. Sahifani yangilab qayta urinib ko‘ring.');return false;
-    }
+    if(staleEdit(field,original))return false;
     data.fields[index] = stampField({ ...field, ...props, id }, field);
     return true;
   })) return false;
@@ -786,7 +798,14 @@ function addEvent(eventPayload) {
     return false;
   }
   const entry = { ...eventPayload, id: eventPayload.id || makeId('ev') };
+  function duplicate(events) {
+    const prior=events.find(e=>sameReading(e,entry));
+    if(!prior)return false;
+    showBanner('Bu ko‘rsatkichlar avval saqlangan · '+prior.date+' · '+prior.meterBefore+' → '+prior.meterAfter+' m³. Tarixni tekshiring.', 'error');
+    return true;
+  }
   if (state.isDemo) {
+    if(duplicate(state.demoEvents))return false;
     state.demoEvents = [...state.demoEvents, entry];
   } else {
     if (!changeDataset((data) => {
@@ -794,6 +813,7 @@ function addEvent(eventPayload) {
         showBanner('Bu dala o‘chirilgan. Yozuv saqlanmadi.');
         return false;
       }
+      if (duplicate(data.events)) return false;
       if (data.deleted.events.includes(entry.id)) {
         showBanner('Bu yozuv o‘chirilgan. Yangi yozuv kiriting.');
         return false;
@@ -898,6 +918,7 @@ function keepOpen(flag) {
 }
 
 function buildCtx() {
+  const ctxFields=state.fields.slice();
   const activeField = getActiveField();
   const version = routeVersion;
   return {
@@ -930,8 +951,8 @@ function buildCtx() {
     selectField,
     goToNewField,
     editField,
-    saveField,
-    patchField,
+    saveField:(raw,isNew,initial,mode)=>saveField(raw,isNew,initial,mode,ctxFields.find(f=>f.id===raw.id)),
+    patchField:(id,props)=>patchField(id,props,ctxFields.find(f=>f.id===id)),
     deleteField,
     addEvent,
     deleteEvent,

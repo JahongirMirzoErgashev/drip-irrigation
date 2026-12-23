@@ -68,7 +68,7 @@ function runMultiDayPlan({ field, weather = [], events = [], today, rainReferenc
   let drAtCursor = firstRecommendation.row.drStart;
   let isFirst = true;
 
-  while (diffDays(cursor, windowEnd) >= 0) {
+  while (diffDays(cursor, windowEnd) >= 0 && (!field.seasonEnd || cursor<=field.seasonEnd)) {
     let rec;
     if (isFirst) {
       rec = firstRecommendation;
@@ -142,7 +142,8 @@ function runMultiDayPlan({ field, weather = [], events = [], today, rainReferenc
 
   for (let i = 0; i < rows.length; i += 1) {
     const row = rows[i];
-    const etcM3 = row.etc * 10 * field.areaHa;
+    const etc = field.seasonEnd && row.date>field.seasonEnd ? 0 : row.etc;
+    const etcM3 = etc * 10 * field.areaHa;
     const rainM3 = row.rain * 10 * field.areaHa;
     const bookedItem = bookedMap.get(row.date);
     const irrM3 = bookedItem ? bookedItem.m3 : 0;
@@ -166,7 +167,7 @@ function runMultiDayPlan({ field, weather = [], events = [], today, rainReferenc
 
     daysOut.push({
       date: row.date,
-      etcMm: row.etc,
+      etcMm: etc,
       etcM3,
       rain: row.rain,
       irrigationM3: irrM3,
@@ -230,7 +231,8 @@ export function waterRequest(params) {
   const plan = runMultiDayPlan({ field, weather, events, today, region, days: 20 });
 
   const from = addDays(today, 10);
-  const to = addDays(today, 19);
+  if(field.seasonEnd && field.seasonEnd<from)return null;
+  const to = field.seasonEnd && field.seasonEnd<addDays(today,19)?field.seasonEnd:addDays(today,19);
 
   let m3 = 0;
   let count = 0;

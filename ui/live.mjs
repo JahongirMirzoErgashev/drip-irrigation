@@ -6,7 +6,7 @@ import {
   diffDays,
   fieldBox,
   parseSoilGrids,
-  parseStats,
+  parseStats, hasCloudEvidence,
   pickItems,
   soilGridPoints,
   soilGridUrl,
@@ -424,7 +424,7 @@ async function fetchSatellite(field, today, { fetchImpl, parentSignal }) {
 
   const tries = Math.min(SAT_MAX_TRIES, items.length);
   let sawError = false;
-  let sawValidStats = false;
+  let sawValidStats = false, cloudy=false;
 
   for (let i = 0; i < tries; i += 1) {
     if (parentSignal?.aborted) {
@@ -455,6 +455,7 @@ async function fetchSatellite(field, today, { fetchImpl, parentSignal }) {
       const parsed = parseStats(statsInput);
       if (parsed) {
         sawValidStats = true;
+        cloudy ||= hasCloudEvidence(statsInput);
         if (parsed.clear) {
           return {
             status: 'ok',
@@ -473,6 +474,7 @@ async function fetchSatellite(field, today, { fetchImpl, parentSignal }) {
     }
   }
 
+  if(cloudy)return {status:'cloudy',data:null,fetchedAt:new Date().toISOString()};
   if (sawError && !sawValidStats) {
     return { status: 'error', data: null, fetchedAt: null };
   }

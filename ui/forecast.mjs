@@ -259,7 +259,8 @@ export function renderForecast(container, ctx) {
       )
     );
   } else if (needsWater) {
-    const repeated=overlap(bookFor(field).orders,req);
+    const repeated=bookFor(field).orders.find(o=>o.season===field.startDate && o.from===req.from && o.to===req.to);
+    const partial=!repeated && overlap(bookFor(field).orders.filter(o=>o.season===field.startDate),req);
     const copyText = buildRequestCopyText(repeated?{...field,book:repeated}:field,crop,repeated?{...repeated,lowM3:null,highM3:null}:req);
     const fallbackBox = el('textarea', {
       className: 'input copy-area',
@@ -304,7 +305,7 @@ export function renderForecast(container, ctx) {
             { className: 'row-main' },
             el('span', { text: `${formatDateUz(req.from)} – ${formatDateUz(req.to)}` }),
             el('span', { className: 'row-sub num', text: `1 gektarga: ${formatIntSpaced(req.m3PerHa)} m³` }),
-            repeated ? el('span',{className:'pill is-ok',text:repeated.status}) : req.submitBy === today
+            partial ? el('span',{className:'pill is-warn',text:'Davrlar kesishadi'}) : repeated ? el('span',{className:'pill is-ok',text:'Buyurtma mavjud'}) : req.submitBy === today
               ? el('span', { className: 'pill is-warn', text: 'Bugun tekshiring' })
               : el('span', { className: 'row-sub', text: `Topshirish muddati: ${formatDateUz(req.submitBy)}` })
           ),
@@ -323,8 +324,8 @@ export function renderForecast(container, ctx) {
           : null,
         el('p',{className:'field-hint',text:'Taxminiy rejalash oralig‘i · '+req.sources.forecastDays+' kun prognoz, '+req.sources.climateDays+' kun iqlim. Oraliq dasturdagi taxminiy foiz bilan hisoblangan.'}),
         el('a',{href:'https://lex.uz/uz/mact/-7655343',target:'_blank',rel:'noopener',text:'Suv kodeksi · 33-modda'}),
-        repeated ? el('p',{className:'field-hint',text:'Saqlangan davr · '+repeated.from+' – '+repeated.to+' · '+formatM3(repeated.m3)}) : null,
-        repeated && repeated.status!=='Qoralama' ? null : copyBtn,
+        repeated ? el('p',{className:'field-hint',text:'Saqlangan davr · '+repeated.from+' – '+repeated.to+' · '+repeated.status+' · '+formatM3(repeated.received??repeated.approved??repeated.m3)}) : null,
+        partial || (repeated && repeated.status!=='Qoralama') ? null : copyBtn,
         fallbackBox
       )
     );

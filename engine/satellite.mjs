@@ -207,6 +207,12 @@ function sclMajorityValue(sclBand) {
   return null;
 }
 
+export function hasCloudEvidence(json) {
+  const stats=json?.properties?.statistics ?? json?.statistics ?? json;
+  const band=stats?.b3 ?? stats?.[STATS_EXPRESSION.split(';')[2]];
+  return !!band && [8,9,10].includes(sclMajorityValue(band));
+}
+
 /**
  * Parse Titiler item/statistics JSON for NDVI, NDMI, and SCL cloud-free flag.
  * Returns null if statistics are absent.

@@ -1,4 +1,4 @@
-import {validBook} from './ledger.mjs';
+import {validBook,validOrder} from './ledger.mjs';
 import {validPolygon} from './boundary.mjs';
 import { CROPS, SOILS } from '../engine/index.mjs';
 import { isStartDate, isValidIsoDate } from './dom.mjs';
@@ -598,6 +598,10 @@ function validateEvent(raw, fieldIdSet) {
         event[key]=raw[key];
       }
     }
+    if (raw.meterBefore!=null || raw.meterAfter!=null) {
+      if (!hasM3 || !Number.isFinite(raw.meterBefore) || !Number.isFinite(raw.meterAfter) ||
+          raw.meterAfter<=raw.meterBefore || Math.abs(raw.meterAfter-raw.meterBefore-raw.m3)>1e-7) return null;
+    }
     if(typeof raw.reason==='string')event.reason=raw.reason.slice(0,160);
     if (hasM3) event.m3 = raw.m3;
     if (hasHours) event.hours = raw.hours;
@@ -654,6 +658,7 @@ function validateEvent(raw, fieldIdSet) {
       fieldId: raw.fieldId,
       date: raw.date,
       type: 'task',
+      ...(typeof raw.taskTitle==='string'?{taskTitle:raw.taskTitle.trim().slice(0,180)}:{}),
       taskId: raw.taskId.trim().slice(0, 80),
     };
   }
@@ -683,7 +688,11 @@ export function parseAndValidateBackup(jsonText, regions) {
   const fields = [];
   const fieldIdSet = new Set();
 
-  for (const item of parsed.fields) {
+  for (const [idx,item] of parsed.fields.entries()) {
+    if(Array.isArray(item?.book?.orders)){
+      const bad=item.book.orders.findIndex(o=>!validOrder(o));
+      if(bad!==-1)return {ok:false,error:(idx+1)+'-dala, '+(bad+1)+'-buyurtma. Holat, sana va hajmlarni tekshiring.'};
+    }
     const valid = validateField(item, validRegionIds);
     if (!valid) {
       return { ok: false, error: 'Dalalardan birining ma’lumoti noto‘g‘ri yoki to‘liq emas.' };
@@ -695,12 +704,18 @@ export function parseAndValidateBackup(jsonText, regions) {
 
   const events = [];
   const eventIdSet = new Set();
-  for (const item of parsed.events) {
+  const readings = new Map();
+  for (const [idx,item] of parsed.events.entries()) {
     const valid = validateEvent(item, fieldIdSet);
     if (!valid) {
-      return { ok: false, error: 'Tarix yozuvlaridan biri noto‘g‘ri yoki mos dalasi yo‘q.' };
+      return { ok: false, error: (idx+1)+'-yozuv. Sana, dala, hajm va hisoblagich ko‘rsatkichlarini tekshiring.' };
     }
     if (eventIdSet.has(valid.id)) continue;
+    if(valid.meterBefore!=null){
+      const key=JSON.stringify([valid.fieldId,valid.date,valid.meterBefore,valid.meterAfter]);
+      if(readings.has(key))return {ok:false,error:(idx+1)+'-yozuvdagi hisoblagich ko‘rsatkichlari '+readings.get(key)+'-yozuvda ham bor. Takroriy yozuvni tekshiring.'};
+      readings.set(key,idx+1);
+    }
     eventIdSet.add(valid.id);
     events.push(valid);
   }

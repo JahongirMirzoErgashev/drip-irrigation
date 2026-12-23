@@ -1,5 +1,13 @@
 import { addDays, systemFlowM3h } from '../engine/index.mjs';
-import { el, formatM3, formatNum, parseDecimal, isValidIsoDate, formatDateUz } from './dom.mjs';
+import {
+  el,
+  formatM3,
+  formatNum,
+  parseDecimal,
+  isValidIsoDate,
+  formatDateUz,
+  todayTashkent,
+} from './dom.mjs';
 
 const statuses = ['Qoralama', 'Topshirildi', 'Tasdiqlandi', 'Suv olindi'];
 export const fold = (label, ...body) =>
@@ -17,13 +25,54 @@ const line = (label, value) =>
     el('strong', { className: 'row-side num', text: value }),
   );
 const note = (text, tone = 'info') => el('p', { className: 'note is-' + tone, text });
-const button = (text, fn) => el('button', { type: 'button', className: 'btn btn-secondary', text, onClick: fn });
+const button = (text, fn) =>
+  el('button', { type: 'button', className: 'btn btn-secondary', text, onClick: fn });
 function input(id, label, value = '', type = 'text') {
-  const node = el('input', { id, value, type, maxlength: 120, inputmode: type === 'text' ? 'decimal' : null });
+  const node = el('input', {
+    id,
+    value,
+    type,
+    maxlength: 120,
+    inputmode: type === 'text' ? 'decimal' : null,
+  });
   return { node, box: el('div', { className: 'field-group' }, el('label', { for: id, text: label }), node) };
 }
 const amount = (n) => n == null || (Number.isFinite(n) && n >= 0);
 const text = (s) => typeof s === 'string' && s.length <= 160;
+export function validOrder(o, today = todayTashkent()) {
+  if (
+    !o ||
+    !isValidIsoDate(o.from) ||
+    !isValidIsoDate(o.to) ||
+    o.to < o.from ||
+    !isValidIsoDate(o.season) ||
+    !text(o.point) ||
+    !text(o.supplier) ||
+    !amount(o.m3) ||
+    !(o.m3 > 0) ||
+    !isValidIsoDate(o.updated)
+  )
+    return false;
+  const stage = statuses.indexOf(o.status);
+  if (
+    stage < 0 ||
+    !amount(o.approved) ||
+    !amount(o.received) ||
+    stage >= 2 != (o.approved != null) ||
+    (stage === 3) != (o.received != null)
+  )
+    return false;
+  if (stage !== 3) return o.receivedOn == null && !o.earlyReason;
+  // Eski fayllarda qabul sanasi alohida saqlanmagan.
+  if (o.receivedOn == null) return !o.earlyReason && o.updated <= today;
+  return (
+    isValidIsoDate(o.receivedOn) &&
+    o.receivedOn <= today &&
+    o.receivedOn <= o.updated &&
+    (!o.earlyReason || text(o.earlyReason)) &&
+    (o.receivedOn >= o.from || Boolean(o.earlyReason?.trim()))
+  );
+}
 export function validBook(b) {
   if (!b || !Array.isArray(b.orders) || !Array.isArray(b.seasons)) return false;
   return (
@@ -38,26 +87,13 @@ export function validBook(b) {
         amount(s.limit) &&
         amount(s.kg),
     ) &&
-    b.orders.every(
-      (o) =>
-        o &&
-        isValidIsoDate(o.from) &&
-        isValidIsoDate(o.to) &&
-        o.to >= o.from &&
-        isValidIsoDate(o.season) &&
-        text(o.point) &&
-        text(o.supplier) &&
-        statuses.includes(o.status) &&
-        amount(o.m3) &&
-        o.m3 > 0 &&
-        amount(o.approved) &&
-        amount(o.received) &&
-        isValidIsoDate(o.updated),
-    )
+    new Set(b.seasons.map((s) => s.start)).size === b.seasons.length &&
+    b.orders.every((o) => validOrder(o))
   );
 }
 export const bookFor = (f) => f.book || { seasons: [], orders: [], point: '', supplier: '', pump: '' };
-export const current = (f) => bookFor(f).seasons.find((s) => s.start === f.startDate) || { start: f.startDate };
+export const current = (f) =>
+  bookFor(f).seasons.find((s) => s.start === f.startDate) || { start: f.startDate };
 export function seasonEnd(f) {
   const s = current(f);
   const next = bookFor(f)
@@ -67,6 +103,17 @@ export function seasonEnd(f) {
   const defaultEnd = addDays(f.startDate, 364);
   const chosen = s.end || defaultEnd;
   return next && next <= chosen ? addDays(next, -1) : chosen;
+}
+export function correctSeason(f, start) {
+  const b = bookFor(f),
+    old = current(f);
+  if ((old.end && old.end < start) || b.seasons.some((s) => s.start !== f.startDate && s.start >= start))
+    return null;
+  return {
+    ...b,
+    seasons: [...b.seasons.filter((s) => s.start !== f.startDate), { ...old, start }],
+    orders: b.orders.map((o) => (o.season === f.startDate ? { ...o, season: start } : o)),
+  };
 }
 export function newSeason(f, start) {
   const b = bookFor(f),
@@ -79,24 +126,36 @@ export function newSeason(f, start) {
 export const matches = (e, f, period) =>
   period === 'all' ||
   (period === 'season' ? e.date >= f.startDate && e.date <= seasonEnd(f) : e.date.slice(0, 4) === period);
+export const sameReading = (a, b) =>
+  a.type === 'irrigation' &&
+  b.type === 'irrigation' &&
+  a.fieldId === b.fieldId &&
+  a.date === b.date &&
+  Number.isFinite(a.meterBefore) &&
+  a.meterBefore === b.meterBefore &&
+  a.meterAfter === b.meterAfter;
+export function eventHours(e) {
+  return Number.isFinite(e.hours) ? e.hours : Number.isFinite(e.minutes) ? e.minutes / 60 : null;
+}
 export function eventVolumeM3(e, f) {
   if (e.type !== 'irrigation') return 0;
   if (Number.isFinite(e.m3)) return e.m3;
-  return f && Number.isFinite(e.hours) ? e.hours * (systemFlowM3h(f) || 0) : 0;
+  return f && eventHours(e) != null ? eventHours(e) * (systemFlowM3h(f) || 0) : 0;
 }
 export function seasonTotals(f, events) {
   const list = events.filter((e) => e.fieldId === f.id && matches(e, f, 'season') && e.type === 'irrigation');
-  const orders = bookFor(f).orders.filter((o) => o.season === f.startDate);
+  const orders = bookFor(f).orders.filter((o) => o.season === f.startDate && statuses.indexOf(o.status) >= 2);
+  const comparable = list.filter((e) => Number.isFinite(e.planM3) && eventVolumeM3(e, f) > 0);
   const used = list.reduce((a, e) => a + eventVolumeM3(e, f), 0);
-  const received = orders.reduce((a, o) => a + (o.received ?? 0), 0);
+  const received = orders.reduce((a, o) => a + (o.status === 'Suv olindi' ? (o.received ?? 0) : 0), 0);
   const approved = orders.reduce((a, o) => a + (o.approved ?? 0), 0);
   return {
     used,
     received,
     approved,
-    plan: list.reduce((a, e) => a + (e.planM3 ?? 0), 0),
-    actual: list.filter((e) => Number.isFinite(e.planM3)).reduce((a, e) => a + eventVolumeM3(e, f), 0),
-    compared: list.filter((e) => Number.isFinite(e.planM3)).length,
+    plan: comparable.reduce((a, e) => a + (e.planM3 ?? 0), 0),
+    actual: comparable.reduce((a, e) => a + eventVolumeM3(e, f), 0),
+    compared: comparable.length,
   };
 }
 function update(ctx, field, props) {
@@ -120,7 +179,12 @@ export function ledger(ctx, f) {
   const save = button('Mavsumni saqlash', () => {
     const limitM3 = limit.node.value.trim() ? parseDecimal(limit.node.value) : null;
     const yieldKg = kg.node.value.trim() ? parseDecimal(kg.node.value) : null;
-    if (!amount(limitM3) || !amount(yieldKg) || !isValidIsoDate(end.node.value) || end.node.value < f.startDate)
+    if (
+      !amount(limitM3) ||
+      !amount(yieldKg) ||
+      !isValidIsoDate(end.node.value) ||
+      end.node.value < f.startDate
+    )
       return ctx.showBanner('Sana, hosil va limitni tekshiring.');
     update(ctx, f, {
       point: point.node.value.trim(),
@@ -141,9 +205,21 @@ export function ledger(ctx, f) {
     s.limit != null && received > s.limit ? note('Olingan suv limitdan oshdi.', 'warn') : null,
     line('Tasdiqlangan / olingan', formatM3(approved) + ' / ' + formatM3(received)),
     line('Dalaga berilgan', formatM3(used)),
+    ctx.events.some(
+      (e) =>
+        e.fieldId === f.id &&
+        e.type === 'irrigation' &&
+        matches(e, f, 'season') &&
+        !Number.isFinite(e.m3) &&
+        !systemFlowM3h(f),
+    )
+      ? note('Sarfi noma’lum yozuvlar hajmga kiritilmadi.', 'warn')
+      : null,
     line('Suv sarfi', formatNum(used / f.areaHa, 2) + ' m³/ga'),
     s.kg > 0 ? line('Hosilga suv sarfi', formatNum(used / s.kg, 3) + ' m³/kg') : null,
-    compared ? line('Reja / amalda · ' + compared + ' yozuv', formatM3(plan) + ' / ' + formatM3(actual)) : null,
+    compared
+      ? line('Reja / amalda · ' + compared + ' yozuv', formatM3(plan) + ' / ' + formatM3(actual))
+      : null,
     compared ? line('Farq', formatM3(actual - plan)) : null,
     el('p', {
       className: 'field-hint',
@@ -155,6 +231,10 @@ export function ledger(ctx, f) {
         'div',
         { className: 'form-stack', onInput: () => ctx.keepOpen(true) },
         end.box,
+        el('p', {
+          className: 'field-hint',
+          text: 'Shu kundan keyin sug‘orish rejasi va yangi suv buyurtmalari to‘xtaydi.',
+        }),
         limit.box,
         kg.box,
         point.box,
@@ -181,9 +261,17 @@ export function ledger(ctx, f) {
   );
 }
 export const overlap = (orders, r) => orders.find((o) => o.from <= r.to && o.to >= r.from);
+export function uncovered(orders, req) {
+  const missing = [];
+  for (let d = req.from; d <= req.to; d = addDays(d, 1))
+    if (!orders.some((o) => o.from <= d && d <= o.to)) missing.push(d);
+  return missing;
+}
 export function requests(ctx, f, req) {
   const b = bookFor(f),
-    existing = overlap(b.orders, req || { from: '9999', to: '9999' });
+    ordersThisSeason = b.orders.filter((o) => o.season === f.startDate),
+    existing = req && overlap(ordersThisSeason, req);
+  const missing = existing ? uncovered(ordersThisSeason, req) : [];
   const content = [el('h2', { className: 'sec-title', text: 'Suv buyurtmalari' })];
   if (req?.m3 > 0 && f.waterSource === 'canal') {
     if (existing)
@@ -195,7 +283,10 @@ export function requests(ctx, f, req) {
             existing.to +
             ' · ' +
             existing.status +
-            '. Takroran hisoblanmaydi.',
+            '. Takroran hisoblanmaydi.' +
+            (missing.length
+              ? ' Buyurtma berilmagan kunlar · ' + missing.map((d) => formatDateUz(d)).join(', ')
+              : ''),
           'warn',
         ),
       );
@@ -233,6 +324,19 @@ export function requests(ctx, f, req) {
       formatNum(o.approved ?? o.m3, 3),
     );
     const controls = [];
+    const receivedOn = input('received-on-' + idx, 'Suv olingan sana', ctx.today, 'date');
+    receivedOn.node.max = ctx.today;
+    receivedOn.node.min = o.season;
+    const reason = input('early-reason-' + idx, 'Erta yetkazilgan suv sababi');
+    reason.node.inputMode = 'text';
+    if (stage === 2) {
+      const sync = () => {
+        reason.box.hidden = receivedOn.node.value >= o.from;
+      };
+      receivedOn.node.addEventListener('input', sync);
+      sync();
+      controls.push(receivedOn.box, reason.box);
+    }
     if (stage === 1 || stage === 2) controls.push(vol.box);
     if (stage < 3)
       controls.push(
@@ -247,12 +351,24 @@ export function requests(ctx, f, req) {
               !window.confirm('Olingan suv tasdiqlangan hajmdan ko‘p. Yozilsinmi?')
             )
               return;
+            const receipt = {};
+            if (stage === 2) {
+              const day = receivedOn.node.value;
+              if (!isValidIsoDate(day) || day > ctx.today || day < o.season)
+                return ctx.showBanner('Qabul sanasi mavsum boshlanishidan oldin yoki kelajakda bo‘lmasin.');
+              receipt.receivedOn = day;
+              if (day < o.from) {
+                receipt.earlyReason = reason.node.value.trim();
+                if (!receipt.earlyReason) return ctx.showBanner('Erta yetkazib berish sababini kiriting.');
+                if (!window.confirm(day + ' kuni muddatidan oldin olingan suvni yozasizmi?')) return;
+              }
+            }
             const orders = b.orders.slice();
             orders[idx] = {
               ...o,
               status: statuses[stage + 1],
               updated: ctx.today,
-              ...(stage === 1 ? { approved: value } : stage === 2 ? { received: value } : {}),
+              ...(stage === 1 ? { approved: value } : stage === 2 ? { received: value, ...receipt } : {}),
             };
             update(ctx, f, { orders });
           },
@@ -272,6 +388,8 @@ export function requests(ctx, f, req) {
             status: statuses[stage - 1],
             updated: ctx.today,
             received: null,
+            receivedOn: null,
+            earlyReason: null,
             ...(stage === 2 ? { approved: null } : {}),
           };
           update(ctx, f, { orders });
@@ -284,6 +402,14 @@ export function requests(ctx, f, req) {
           'div',
           { className: 'form-stack', onInput: () => ctx.keepOpen(true) },
           el('p', { text: o.supplier + ' · ' + o.point + ' · ' + o.updated }),
+          o.season !== f.startDate ? note('Avvalgi mavsum · ' + o.season) : null,
+          stage === 3
+            ? note(
+                'Qabul sanasi · ' +
+                  (o.receivedOn || 'eski yozuvda ko‘rsatilmagan') +
+                  (o.earlyReason ? ' · ' + o.earlyReason : ''),
+              )
+            : null,
           line('So‘ralgan', formatM3(o.m3)),
           o.approved != null ? line('Tasdiqlangan', formatM3(o.approved)) : null,
           o.received != null ? line('Olingan', formatM3(o.received)) : null,

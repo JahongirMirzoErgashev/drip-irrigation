@@ -799,8 +799,8 @@ function renderRainPanel(ctx, field, today, onClose) {
           return;
         }
         const mm = parseDecimal(mmInput.value);
-        if (!Number.isFinite(mm) || mm <= 0 || mm > 300) {
-          errorBox.textContent = 'Yomg‘ir miqdorini 0,1 dan 300 mm gacha kiriting.';
+        if (!Number.isFinite(mm) || mm < 0 || mm > 300) {
+          errorBox.textContent = 'Yomg‘ir miqdorini 0 dan 300 mm gacha kiriting.';
           errorBox.hidden = false;
           return;
         }
@@ -820,7 +820,7 @@ function renderRainPanel(ctx, field, today, onClose) {
     ),
     el('p', {
       className: 'field-hint',
-      text: 'Agar dalangizda yomg‘ir o‘lchagich bo‘lsa, tushgan yog‘inni mm da yozing.',
+      text: 'Agar dalangizda yomg‘ir o‘lchagich bo‘lsa, tushgan yog‘inni mm da yozing. Yog‘magan bo‘lsa 0 kiriting.',
     }),
     el(
       'div',
@@ -1474,7 +1474,7 @@ export function renderHome(container, ctx) {
           className: 'btn btn-secondary',
           onClick: () => openPanel('moisture'),
         }, icon('soil'), el('span', { text: 'Tuproqni tekshirdim' })),
-        el('button', {
+        ctx.isDemo ? el('span',{className:'field-hint',text:'Namuna sanalari shartli. Kalendar uchun o‘z dalangizni oching.'}) : el('button', {
           type: 'button',
           className: 'btn',
           onClick: () => openPanel('reminder'),
@@ -1563,7 +1563,7 @@ export function renderHome(container, ctx) {
                         fieldId: field.id,
                         date: today,
                         type: 'task',
-                        taskId: item.id,
+                        taskId: item.id, taskTitle:item.titleUz || item.nameUz,
                       })) return;
                       ctx.showBanner('Ish bajarildi deb belgilandi.', 'ok');
                     },

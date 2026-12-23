@@ -11,8 +11,8 @@ import {
 } from './dom.mjs';
 import { buildBackupPayload, parseAndValidateBackup } from './storage.mjs';
 
-import {matches,eventVolumeM3} from './ledger.mjs';
-import {formatM3} from './dom.mjs';
+import {matches,eventVolumeM3,eventHours} from './ledger.mjs';
+import {formatM3,taskLabel} from './dom.mjs';
 
 function buildCsv(events, fieldMap) {
   const header = ['sana', 'dala', 'tur', 'manba', 'hajm_m3', 'soat', 'yomgir_mm', 'izoh', 'reja_m3', 'farq_m3', 'oldingi_m3','keyingi_m3'];
@@ -30,8 +30,8 @@ function buildCsv(events, fieldMap) {
         escapeCsvCell('sug‘orish'),
         escapeCsvCell(src),
         escapeCsvCell(m3 > 0 ? m3 : ''),
-        escapeCsvCell(Number.isFinite(e.hours) ? e.hours : ''),
-        '',escapeCsvCell(e.reason||''),e.planM3??'',e.planM3!=null?Number((m3-e.planM3).toFixed(5)):'',e.meterBefore??'',e.meterAfter??'',
+        escapeCsvCell(eventHours(e) ?? ''),
+        '',escapeCsvCell(e.reason||''),e.planM3??'',e.planM3!=null && m3>0?Number((m3-e.planM3).toFixed(5)):'',e.meterBefore??'',e.meterAfter??'',
       ].join(','));
     } else if (e.type === 'moisture') {
       const base = e.level ? (MOISTURE_BY_ID[e.level]?.label || e.level) : `${e.vwcPct}%`;
@@ -42,7 +42,7 @@ function buildCsv(events, fieldMap) {
     } else if (e.type === 'stage') {
       rows.push([escapeCsvCell(e.date), escapeCsvCell(name), escapeCsvCell('bosqich'), '', '', '', '', escapeCsvCell(STAGE_UZ[e.stage] || e.stage || ''), '', '', '', ''].join(','));
     } else if (e.type === 'task') {
-      rows.push([escapeCsvCell(e.date), escapeCsvCell(name), escapeCsvCell('bajarilgan_ish'), '', '', '', '', escapeCsvCell(e.taskId || ''), '', '', '', ''].join(','));
+      rows.push([escapeCsvCell(e.date), escapeCsvCell(name), escapeCsvCell('bajarilgan_ish'), '', '', '', '', escapeCsvCell(taskLabel(e)), '', '', '', ''].join(','));
     }
   }
   return '\uFEFF' + rows.join('\r\n');
@@ -90,7 +90,7 @@ export function renderHistory(container, ctx) {
         irrCount += 1;
         const m3 = eventVolumeM3(e, fieldMap.get(e.fieldId));
         if (m3 > 0) totalM3 += m3;
-        else if (Number.isFinite(e.hours)) unknownFlowCount += 1;
+        else if (eventHours(e)!=null) unknownFlowCount += 1;
       }
     }
 
@@ -126,8 +126,8 @@ export function renderHistory(container, ctx) {
         badgeText = e.source === 'bridge' ? 'Nasos' : 'Suv';
         const parts = [];
         if (m3 > 0) parts.push(formatM3(m3));
-        if (Number.isFinite(e.hours)) parts.push(hoursText(e.hours));
-        if(e.planM3!=null)parts.push('Reja '+formatM3(e.planM3),'Farq '+formatM3(m3-e.planM3));
+        if (eventHours(e)!=null) parts.push(hoursText(eventHours(e)));
+        if(e.planM3!=null)parts.push('Reja '+formatM3(e.planM3),m3>0?'Farq '+formatM3(m3-e.planM3):'Sarf noma’lum');
         if(e.meterBefore!=null)parts.push(e.meterBefore+' → '+e.meterAfter);
         if(e.reason)parts.push(e.reason);
         detail = parts.join(' · ');
@@ -151,7 +151,7 @@ export function renderHistory(container, ctx) {
         title = 'Bajarilgan ish';
         badgeCls = 'is-ok';
         badgeText = 'Ish';
-        detail = e.taskId || '';
+        detail = taskLabel(e);
       }
 
       const confirmSlot = el('div');

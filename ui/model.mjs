@@ -1,3 +1,4 @@
+import {seasonEnd} from './ledger.mjs';
 import {
   CROPS,
   GMR,
@@ -413,7 +414,7 @@ export function buildModel({ field, region, live = null, events = [], today, now
       ...day, rain: rain.get(day.date), rainProb: null,
       source: day.source === 'forecast' && day.date < today ? 'model' : day.source,
     } : day) : weather;
-    const inputs = { field: getEngineField(), weather: measured, events, today, region: region || getRegionId() };
+    const inputs = { field: {...getEngineField(),seasonEnd:seasonEnd(field)}, weather: measured, events, today, region: region || getRegionId() };
     memo.set('_waterInputs', inputs);
     return inputs;
   }
@@ -504,7 +505,7 @@ export function buildModel({ field, region, live = null, events = [], today, now
         if (cs.status === 'before') {
           stage = 'before';
           phaseUz = 'Mavsum boshlanmagan';
-        } else if (cs.status === 'ended') {
+        } else if (cs.status === 'ended' || today>seasonEnd(field)) {
           stage = 'after';
           phaseUz = 'Mavsum tugagan';
         } else {
@@ -1024,7 +1025,7 @@ export function buildModel({ field, region, live = null, events = [], today, now
         };
         return {
           ...plan,
-          items: Array.isArray(plan?.items)
+          items: today>seasonEnd(field) ? [] : Array.isArray(plan?.items)
             ? plan.items.map((item) => ({
                 ...item,
                 waterNote: waterNote(item),
@@ -1041,6 +1042,7 @@ export function buildModel({ field, region, live = null, events = [], today, now
         if (!prepared) {
           throw new Error(errors.field || 'Dala tayyorlanmadi');
         }
+        if(today>seasonEnd(field))return [];
         const allTasks = taskCalendar({
           cropId: field.cropId,
           startDate: field.startDate,

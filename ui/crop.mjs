@@ -1,3 +1,4 @@
+import {taskLabel} from './dom.mjs';
 import { CROPS, addDays, diffDays } from '../engine/index.mjs';
 import {
   clear,
@@ -525,7 +526,7 @@ function taskDoneButton(task, field, today, ctx) {
     text: 'Bajarildi',
     'aria-label': `Bajarildi: ${task.titleUz || 'ish'}`,
     onClick: () => {
-      if (!ctx.addEvent?.({ fieldId: field.id, date: today, type: 'task', taskId: task.id })) return;
+      if (!ctx.addEvent?.({ fieldId: field.id, date: today, type: 'task', taskId: task.id, taskTitle:task.titleUz || task.nameUz })) return;
       ctx.showBanner?.('Ish bajarilgan deb yozildi.', 'ok');
     },
   });
@@ -1091,27 +1092,6 @@ function renderFullSeasonFold(mField, crop) {
   );
 }
 
-function taskLabelFromId(taskId) {
-  if (!taskId) return 'Bajarilgan ish';
-  const id = String(taskId).toLowerCase();
-  if (id.includes('filter')) return 'Filtrni yuvish';
-  if (id.includes('bucket') || id.includes('emitter')) return 'Idish sinovi';
-  if (id.includes('flush') || id.includes('drain')) return 'Quvurni yuvish yoki bo‘shatish';
-  if (id.includes('leach')) return 'Sho‘r yuvish';
-  if (id.includes('water_request') || id.includes('application')) return 'Suv arizasi';
-  if (id.includes('sow')) return 'Ekish';
-  if (id.includes('prune') || id.includes('pruning')) return 'Butash';
-  if (id.includes('frost')) return 'Sovuqdan himoya nazorati';
-  if (id.includes('thin')) return 'Meva siyraklash';
-  if (id.includes('pest') || id.includes('thrip') || id.includes('mite') || id.includes('scout')) return 'Zararkunanda nazorati';
-  if (id.includes('top') || id.includes('chilp')) return 'Chilpish';
-  if (id.includes('defol')) return 'Defoliatsiya nazorati';
-  if (id.includes('harvest')) return 'Hosil yig‘ish';
-  if (id.includes('hoe') || id.includes('cultiv')) return 'Qator orasi ishlovi';
-  if (id.includes('emerg') || id.includes('gap')) return 'Unib chiqish tekshiruvi';
-  return 'Bajarilgan ish';
-}
-
 function renderPastFold(fert, fieldEvents, today, areaHa) {
   const pastFert = Array.isArray(fert?.items)
     ? fert.items.filter((i) => i && i.status === 'past' && !i.done)
@@ -1163,7 +1143,7 @@ function renderPastFold(fert, fieldEvents, today, areaHa) {
                   'li',
                   { className: 'cp-list-item' },
                   el('div', { className: 'cp-item-meta', text: formatDateUz(ev.date) }),
-                  el('div', { text: taskLabelFromId(ev.taskId) })
+                  el('div', { text: taskLabel(ev) })
                 )
               )
             )

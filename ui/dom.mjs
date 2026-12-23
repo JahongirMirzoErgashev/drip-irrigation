@@ -141,9 +141,8 @@ export function formatIntSpaced(value) {
 
 export function formatLiters(m3) {
   if (m3 === null || m3 === undefined || !Number.isFinite(Number(m3))) return '—';
-  // Same precision as the m³ next to it (0,1 m³): single litres would promise what no field pump can keep.
   if (m3 > 0 && m3 < 0.001) return "1 litrdan kam";
-  const litres = Math.abs(Number(m3)) >= 1 ? Math.round(Number(m3) * 10) * 100 : Number(m3) * 1000;
+  const litres = Math.round(Number(m3)*1000);
   return `${formatIntSpaced(litres)} litr`;
 }
 
@@ -152,7 +151,7 @@ export function formatM3(m3, decimals = 1) {
   // On a small bed "0 m³" would read as no water at all.
   if (Number(m3)<0 && Number(m3)>-0.1) return '−'+formatLiters(-Number(m3));
   if (Number(m3) > 0 && Number(m3) < 0.1) return formatLiters(m3);
-  return `${formatNum(m3, decimals)} m³`;
+  return `${formatNum(Math.round(Number(m3)*1000)/1000,Math.max(3,decimals))} m³`;
 }
 
 export function tashkentDateFromIso(iso) {
@@ -717,4 +716,29 @@ export function weatherUpdatedLine(live, isDemo = false, today = todayTashkent()
   const old = date !== today || Date.now() - Date.parse(updatedAt) >= 3 * 3600 * 1000;
   const when = old ? `${formatDateFullUz(date)} soat ${clock}` : clock;
   return `${label} ${when} da yangilangan${live.offline ? ' (saqlangan)' : ''}`;
+}
+
+export function taskLabel({taskId,taskTitle}) {
+  if(taskTitle)return taskTitle;
+  if(taskId==='cotton_pest_mite')return 'O‘rgimchakkanani kuzatish';
+  if(taskId==='cotton_pest_thrips')return 'Tripsga qarshi haftalik ko‘rik';
+  if(taskId?.endsWith('_leaf_check'))return 'Barglarni haftalik ko‘zdan kechirish';
+  if (!taskId) return 'Bajarilgan ish';
+  const id = String(taskId).toLowerCase();
+  if (id.includes('filter')) return 'Filtrni yuvish';
+  if (id.includes('bucket') || id.includes('emitter')) return 'Idish sinovi';
+  if (id.includes('flush') || id.includes('drain')) return 'Quvurni yuvish yoki bo‘shatish';
+  if (id.includes('leach')) return 'Sho‘r yuvish';
+  if (id.includes('water_request') || id.includes('application')) return 'Suv arizasi';
+  if (id.includes('sow')) return 'Ekish';
+  if (id.includes('prune') || id.includes('pruning')) return 'Butash';
+  if (id.includes('frost')) return 'Sovuqdan himoya nazorati';
+  if (id.includes('thin')) return 'Meva siyraklash';
+  if (id.includes('pest') || id.includes('thrip') || id.includes('mite') || id.includes('scout')) return 'Zararkunanda nazorati';
+  if (id.includes('top') || id.includes('chilp')) return 'Chilpish';
+  if (id.includes('defol')) return 'Defoliatsiya nazorati';
+  if (id.includes('harvest')) return 'Hosil yig‘ish';
+  if (id.includes('hoe') || id.includes('cultiv')) return 'Qator orasi ishlovi';
+  if (id.includes('emerg') || id.includes('gap')) return 'Unib chiqish tekshiruvi';
+  return 'Bajarilgan ish';
 }

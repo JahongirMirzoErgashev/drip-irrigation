@@ -156,3 +156,95 @@ test('Viloyat markazi yoki roziliksiz nuqta uchun yo‘ldosh so‘ralmaydi', asy
     assert(!urls.some((url) => url.includes('planetarycomputer')));
   }
 });
+
+import * as ledger from '../ui/ledger.mjs';
+import { formatLiters } from '../ui/dom.mjs';
+import { buildModel } from '../ui/model.mjs';
+test('Hisoblagich hajmi va takroriy yozuv tekshiriladi', () => {
+  assert.ok(ledger.sameReading(event, { ...event, id: 'other' }));
+  assert.ok(!ledger.sameReading(event, { ...event, fieldId: 'b' }));
+  for (const e of [
+    { ...event, m3: 500 },
+    { ...event, meterAfter: 100 },
+    { ...event, meterBefore: null },
+  ]) {
+    const result = parseAndValidateBackup(
+      JSON.stringify(buildBackupPayload({ fields: [field], events: [e] })),
+      [{ id: 'andijon' }],
+    );
+    assert.equal(result.ok, false);
+    assert.match(result.error, /1/);
+  }
+});
+test('Daqiqa bilan tiklangan nasos hajmi', () => {
+  const minute = { fieldId: 'a', date: event.date, type: 'irrigation', minutes: 60 };
+  assert.equal(seasonTotals({ ...field, flowM3h: 30 }, [event, minute]).used, 110);
+  assert.equal(ledger.eventVolumeM3({ ...minute, m3: 31 }, { ...field, flowM3h: 30 }), 31);
+});
+test('Qoralama limitga ta’sir qilmaydi va zid zaxira rad etiladi', () => {
+  const bad = { ...book, orders: [{ ...order, status: 'Qoralama' }] };
+  assert.equal(validBook(bad), false);
+  assert.equal(seasonTotals({ ...field, book: bad }, []).received, 0);
+  assert.equal(validBook({ ...book, orders: [{ ...order, receivedOn: '2999-01-01' }] }), false);
+});
+test('Sanani tuzatish hisobni va buyurtmalarni saqlaydi', () => {
+  const startDate = '2026-04-16';
+  const f = { ...field, startDate, book: ledger.correctSeason(field, startDate) };
+  assert.equal(ledger.current(f).limit, 2500);
+  assert.equal(ledger.current(f).kg, 1000);
+  assert.equal(seasonTotals(f, []).received, 750);
+  assert.equal(f.book.seasons.length, 1);
+});
+test('Qisman mos buyurtmaning yopilmagan kunlari', () => {
+  assert.deepEqual(ledger.uncovered(book.orders, { from: '2026-07-26', to: '2026-08-04' }), ['2026-08-04']);
+  assert.deepEqual(ledger.uncovered(book.orders, order), []);
+});
+test('Mavsum yopilgach reja va buyurtma to‘xtaydi', () => {
+  const f = { ...field, book: { ...book, seasons: [{ start: field.startDate, end: '2026-07-14' }] } };
+  const m = buildModel({ field: f, today: '2026-07-15', events: [] });
+  assert.equal(m.field.stage, 'after');
+  assert.equal(m.rec.status, 'season_ended');
+  assert.deepEqual(m.plan.irrigations, []);
+  assert.equal(m.request, null);
+  assert.deepEqual(m.shiftPlan, []);
+});
+test('Metr kub va litr bitta hajmni ifodalaydi', () => {
+  for (const [n, s] of [
+    [0.15, '0,15'],
+    [0.96, '0,96'],
+    [1.04, '1,04'],
+  ]) {
+    assert.equal(formatM3(n), s + ' m³');
+    assert.equal(formatLiters(n).replace(/\s/g, ''), Math.round(n * 1000) + 'litr');
+  }
+});
+import { hasCloudEvidence } from '../engine/satellite.mjs';
+import { taskLabel } from '../ui/dom.mjs';
+test('Bulut belgisi uchun tasvirdagi tasnif zarur', () => {
+  assert(!hasCloudEvidence(null));
+  assert(!hasCloudEvidence({ b3: { majority: 4 } }));
+  assert(hasCloudEvidence({ b3: { majority: 9 } }));
+});
+test('Eski va yangi vazifalar nomi', () => {
+  assert.equal(taskLabel({ taskId: 'cotton_pest_mite' }), 'O‘rgimchakkanani kuzatish');
+  assert.equal(taskLabel({ taskId: 'x', taskTitle: 'Sinov' }), 'Sinov');
+});
+test('Bir xil hisoblagich juftligi zaxirada ham tekshiriladi', () => {
+  const p = buildBackupPayload({ fields: [field], events: [event, { ...event, id: 'second' }] });
+  assert.equal(parseAndValidateBackup(JSON.stringify(p), [{ id: 'andijon' }]).ok, false);
+});
+test('Muddatidan oldingi qabul sanasi, sababi va kelajak sanasi', () => {
+  const early = { ...order, receivedOn: order.updated };
+  assert(!ledger.validOrder(early, order.updated));
+  assert(ledger.validOrder({ ...early, earlyReason: 'Suv navbati o‘zgardi' }, order.updated));
+  assert(!ledger.validOrder({ ...order, receivedOn: order.from, updated: order.from }, order.updated));
+});
+test('Mavsum oxiridan keyin reja davom etmaydi', () => {
+  const end = '2026-07-19';
+  const f = { ...field, book: { ...book, seasons: [{ start: field.startDate, end }] } };
+  const m = buildModel({ field: f, today: '2026-07-15', events: [] });
+  assert.equal(m.plan.days.length, 15);
+  assert(m.plan.irrigations.every((d) => d.date <= end));
+  assert(m.rec.perDay.every((d) => d.date <= end));
+  assert.equal(m.request, null);
+});

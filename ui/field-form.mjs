@@ -163,6 +163,10 @@ export function renderFieldForm(container, ctx, options = {}) {
     value: editingField ? editingField.startDate : defaultStartForCrop(CROPS[initialCropId], ctx.today),
   });
 
+  const seasonMode=el('select',{id:'f-season-mode'},
+    el('option',{value:'correct',text:'Sanani tuzatish · hisobni saqlash'}),
+    el('option',{value:'new',text:'Yangi mavsum boshlash'}));
+  if(isEdit && options.focusSection==='field-start') seasonMode.value='new';
   let areaUnit = 'ha';
   const areaInput = el('input', {
     id: 'f-area',
@@ -754,6 +758,8 @@ export function renderFieldForm(container, ctx, options = {}) {
       el('div', { className: 'field-group' }, el('label', { for: 'f-region', text: 'Viloyat' }), regionSelect, gpsBtn, coordNote, coords.node),
       el('div', { className: 'field-group' }, el('label', { for: 'f-crop', text: 'Ekin' }), cropSelect),
       el('div', { className: 'field-group' }, startLabel, startInput),
+      isEdit?el('div',{className:'field-group'},el('label',{for:'f-season-mode',text:'Ekish sanasi o‘zgarganda'}),seasonMode,
+        el('p',{className:'field-hint',text:'Sanani tuzatishda limit, hosil va buyurtmalar saqlanadi. Yangi mavsum alohida hisob ochadi.'})):null,
       el('div', { className: 'field-group' },
         el('span', { className: 'group-title', text: 'Maydon birligi' }),
         el('div', { className: 'choice-grid' }, btnHa, btnSotix),
@@ -1038,7 +1044,11 @@ export function renderFieldForm(container, ctx, options = {}) {
           waterDays,
         };
 
-        if (ctx.saveField(saved, !isEdit, null)) ctx.keepOpen?.(false);
+        if(isEdit && seasonMode.value==='new'){
+          if(saved.startDate<=editingField.startDate)return showErr('Yangi mavsum uchun keyinroq sanani tanlang.',secBasic);
+          if(!window.confirm('Joriy hisob arxivlanadi. '+saved.startDate+' dan yangi mavsum ochilsinmi?'))return;
+        }
+        if (ctx.saveField(saved, !isEdit, null,seasonMode.value)) ctx.keepOpen?.(false);
       },
     },
     secBasic,

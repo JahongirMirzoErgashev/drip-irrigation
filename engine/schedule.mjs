@@ -1306,9 +1306,9 @@ export function recommend(params) {
     return buildIdleRecommendation({ ...idleBase, status: 'before_season', stage: null });
   }
 
-  if (todayState.status === 'ended') {
+  if (todayState.status === 'ended' || (field.seasonEnd && today>field.seasonEnd)) {
     const totalDays = crop.stageDays.reduce((a, b) => a + b, 0);
-    reasons.unshift({ code: 'season_ended', daysSinceEnd: todayState.dayIndex - totalDays });
+    reasons.unshift({ code: 'season_ended', daysSinceEnd: Math.max(todayState.dayIndex-totalDays,field.seasonEnd?diffDays(field.seasonEnd,today)-1:0) });
     if (field.salinity === 'medium' || field.salinity === 'strong') {
       reasons.push({ code: 'leaching_season' });
     }
@@ -1322,18 +1322,19 @@ export function recommend(params) {
   }
 
   const totalDays = crop.stageDays.reduce((a, b) => a + b, 0);
-  const seasonEnd = addDays(field.startDate, totalDays); // first day after the season
+  const cropEnd = addDays(field.startDate,totalDays);
+  const seasonEnd = field.seasonEnd && field.seasonEnd<cropEnd ? addDays(field.seasonEnd,1) : cropEnd;
   const stopDays = crop.stopDaysBeforeEnd ?? 0;
-  const rawStopFrom = stopDays > 0 ? addDays(seasonEnd, -stopDays) : null;
+  const rawStopFrom = stopDays > 0 ? addDays(cropEnd, -stopDays) : null;
   const stopFrom =
     rawStopFrom !== null && diffDays(field.startDate, rawStopFrom) < 0
       ? field.startDate
       : rawStopFrom;
 
-  if (stopDays > 0 && diffDays(today, seasonEnd) <= stopDays) {
+  if (stopDays > 0 && diffDays(today, cropEnd) <= stopDays) {
     const resumed = resumeCottonSplit({ params, events: pastAndTodayEvents, flow, stopFrom, rainReference });
-    if (resumed) {
-      const { perDay } = resumed;
+    if (resumed?.perDay.some(d=>d.date<seasonEnd)) {
+      const perDay = resumed.perDay.filter(d=>d.date<seasonEnd);
       const date = perDay[0].date;
       const status = date === today ? 'irrigate_today' : 'upcoming';
       const volumeM3 = perDay.reduce((sum, item) => sum + item.m3, 0);
@@ -1364,7 +1365,7 @@ export function recommend(params) {
   };
   const needRow =
     forecast.find(
-      (r) => r.date < (stopFrom ?? seasonEnd) && r.drEnd >= r.trigger
+      (r) => r.date < seasonEnd && r.date < (stopFrom ?? seasonEnd) && r.drEnd >= r.trigger
     ) ?? null;
   if (!needRow) return noNeed();
 
