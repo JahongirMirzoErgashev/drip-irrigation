@@ -1,0 +1,21 @@
+{
+  "name": "Tomchi — Tomchilatib sug‘orish yordamchisi",
+  "short_name": "Tomchi",
+  "description": "Qachon, necha soat va necha m³ tomchilatib sug‘orishni hisoblaydigan oflayn ilova.",
+  "lang": "uz",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F6F7F4",
+  "theme_color": "#0B5D6B",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

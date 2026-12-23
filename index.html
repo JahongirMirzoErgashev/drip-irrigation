@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.open-meteo.com https://archive-api.open-meteo.com https://rest.isric.org https://planetarycomputer.microsoft.com; img-src 'self' data:; style-src 'self' 'unsafe-inline'">
+  <meta name="theme-color" content="#0B5D6B">
+  <meta name="description" content="O‘zbekiston fermerlari uchun tomchilatib sug‘orish vaqti va me’yorini hisoblaydigan oddiy, oflayn ilova.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Tomchi">
+  <title>Tomchi — Tomchilatib sug‘orish</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="./icon.svg">
+  <link rel="apple-touch-icon" href="./icon.svg">
+  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./ui/crop-pump.css">
+</head>
+<body>
+  <a class="skip-link" href="#app-main">Asosiy qismga o‘tish</a>
+
+  <header class="app-header">
+    <div class="header-inner">
+      <button type="button" class="brand-btn" id="btn-brand" aria-label="Tomchi bosh sahifa">
+        <svg class="brand-icon" viewBox="0 0 32 32" width="26" height="26" aria-hidden="true">
+          <rect width="32" height="32" rx="7" fill="#0B5D6B"></rect>
+          <path d="M16 5C16 5 8.5 14 8.5 19.5c0 4.14 3.36 7.5 7.5 7.5s7.5-3.36 7.5-7.5C23.5 14 16 5 16 5Z" fill="#FFFFFF"></path>
+        </svg>
+        <span class="brand-name">Tomchi</span>
+      </button>
+
+      <div id="header-field-slot" class="header-field-slot"></div>
+
+      <button type="button" class="refresh-dot-btn" id="btn-refresh" aria-label="Ob-havoni yangilash" title="Ob-havoni yangilash">
+        <span class="status-dot is-muted" id="refresh-dot" aria-hidden="true"></span>
+      </button>
+    </div>
+  </header>
+
+  <div id="status-banner" class="status-banner" role="alert" aria-live="polite" hidden></div>
+
+  <main id="app-main" class="app-main" tabindex="-1"></main>
+
+  <div id="running-bar" class="running-bar" role="region" aria-label="Ishlayotgan nasos" hidden></div>
+
+  <nav class="bottom-nav" aria-label="Asosiy bo‘limlar">
+    <button type="button" class="nav-btn" data-route="today" aria-current="page">
+      <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 3s6.5 7.2 6.5 11.8a6.5 6.5 0 0 1-13 0C5.5 10.2 12 3 12 3Z"></path>
+      </svg>
+      <span>Bugun</span>
+    </button>
+    <button type="button" class="nav-btn" data-route="forecast" aria-current="false">
+      <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M17.5 19H7a4 4 0 0 1-.8-7.9A5.5 5.5 0 0 1 17 9.5a3.5 3.5 0 0 1 .5 9.5Z"></path>
+        <line x1="9" y1="22" x2="8" y2="20"></line>
+        <line x1="15" y1="22" x2="14" y2="20"></line>
+      </svg>
+      <span>Prognoz</span>
+    </button>
+    <button type="button" class="nav-btn" data-route="crop" aria-current="false">
+      <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 21V9"></path>
+        <path d="M12 13c-4 0-6-3-6-6 3 0 6 2 6 6Z"></path>
+        <path d="M12 10c4 0 6-3 6-6-3 0-6 2-6 6Z"></path>
+      </svg>
+      <span>Ekin</span>
+    </button>
+    <button type="button" class="nav-btn" data-route="pump" aria-current="false">
+      <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="5"></circle>
+        <path d="M3 12h4"></path>
+        <path d="M17 12h4"></path>
+        <path d="M12 3v4"></path>
+        <path d="M12 17v4"></path>
+      </svg>
+      <span>Nasos</span>
+    </button>
+    <button type="button" class="nav-btn" data-route="field" aria-current="false">
+      <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M3 17l4-10h10l4 10H3Z"></path>
+        <line x1="12" y1="7" x2="12" y2="17"></line>
+        <line x1="5.5" y1="12" x2="18.5" y2="12"></line>
+      </svg>
+      <span>Dala</span>
+    </button>
+  </nav>
+
+  <noscript>
+    <div class="noscript-box">
+      <p>Tomchi ilovasi ishlashi uchun brauzerda JavaScript yoqilgan bo‘lishi kerak.</p>
+    </div>
+  </noscript>
+
+  <script type="module" src="./app.mjs"></script>
+</body>
+</html>

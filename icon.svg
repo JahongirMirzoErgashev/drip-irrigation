@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="Tomchi">
+  <rect width="128" height="128" rx="28" fill="#0B5D6B"/>
+  <path d="M64 20C64 20 34 56 34 78c0 16.57 13.43 30 30 30s30-13.43 30-30C94 56 64 20 64 20Z" fill="#FFFFFF"/>
+  <path d="M52 80c0 6.63 5.37 12 12 12" fill="none" stroke="#0B5D6B" stroke-width="6" stroke-linecap="round"/>
+</svg>
