@@ -1,3 +1,5 @@
+import {validBook} from './ledger.mjs';
+import {validPolygon} from './boundary.mjs';
 import { CROPS, SOILS } from '../engine/index.mjs';
 import { isStartDate, isValidIsoDate } from './dom.mjs';
 
@@ -510,7 +512,11 @@ function validateField(raw, validRegionIds) {
   }
 
   // Only allowlisted properties are kept; stageDays and unknown properties are dropped.
+  if ((raw.book!=null&&!validBook(raw.book)) || (raw.boundary!=null&&!validPolygon(raw.boundary))) return null;
   return {
+    ...(raw.book?{book:raw.book}:{}),
+    ...(raw.boundary?{boundary:raw.boundary}:{}),
+    satellite: raw.satellite===true,
     id: raw.id.trim().slice(0, 80),
     name: raw.name.trim().slice(0, 120),
     lat: raw.lat,
@@ -586,6 +592,13 @@ function validateEvent(raw, fieldIdSet) {
       date: raw.date,
       type: 'irrigation',
     };
+    for(const key of ['planM3','meterBefore','meterAfter']) {
+      if(raw[key]!=null){
+        if(!Number.isFinite(raw[key])||raw[key]<0)return null;
+        event[key]=raw[key];
+      }
+    }
+    if(typeof raw.reason==='string')event.reason=raw.reason.slice(0,160);
     if (hasM3) event.m3 = raw.m3;
     if (hasHours) event.hours = raw.hours;
     if (hasMinutes) event.minutes = raw.minutes;
@@ -660,7 +673,7 @@ export function parseAndValidateBackup(jsonText, regions) {
     return { ok: false, error: 'Zaxira fayli tuzilmasi noto‘g‘ri.' };
   }
   if (parsed.app !== 'tomchi' || (parsed.version !== 1 && parsed.version !== 2)) {
-    return { ok: false, error: 'Bu fayl Drip Irrigation ilovasining zaxira nusxasi emas.' };
+    return { ok: false, error: 'Bu fayl Tomchi ilovasining zaxira nusxasi emas.' };
   }
   if (!Array.isArray(parsed.fields) || !Array.isArray(parsed.events)) {
     return { ok: false, error: 'Faylda dalalar yoki yozuvlar ro‘yxati topilmadi.' };

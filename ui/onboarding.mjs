@@ -104,7 +104,7 @@ export function renderOnboarding(container, ctx) {
     gwUnknown: true,
     ownSoilAt: null, // the place where the farmer answers instead of the zoning map
     flowMode: 'unknown', // 'meter' | 'emitter' | 'later' | 'unknown'
-    flowRaw: '',
+    flowRaw: '', waterSource:'', lastDate:'', lastVolume:'',
     emLph: '',
     emRow: '',
     emSpace: '',
@@ -145,9 +145,7 @@ export function renderOnboarding(container, ctx) {
 
   function ensureSoilFetch() {
     const key = `${round2(draft.lat).toFixed(2)},${round2(draft.lon).toFixed(2)}`;
-    if (soilCacheKey === key && (soilState.status === 'ok' || soilState.status === 'loading' || soilState.status === 'none')) {
-      return;
-    }
+    if (soilCacheKey === key) return;
     if (soilAbort) soilAbort.abort();
     soilAbort = new AbortController();
     soilCacheKey = key;
@@ -227,7 +225,7 @@ export function renderOnboarding(container, ctx) {
 
     const count = draft.shiftChoice === 'other' ? parseDecimal(draft.shiftRaw) : Number(draft.shiftChoice);
     if (draft.shiftChoice === 'other' && !(Number.isInteger(count) && count >= 2 && count <= 24)) {
-      stepError = 'Shiftlar sonini 2 tadan 24 tagacha kiriting.';
+      stepError = 'Navbatlar sonini 2 tadan 24 tagacha kiriting.';
       draw();
       return;
     }
@@ -266,7 +264,7 @@ export function renderOnboarding(container, ctx) {
       profile: null,
       layering: null,
       gmr: null,
-      waterSource: 'canal',
+      waterSource: draft.waterSource || null,
       shifts,
       startHour: null,
       level: 'mid',
@@ -279,7 +277,13 @@ export function renderOnboarding(container, ctx) {
       waterDays: null,
     };
 
-    const initialEvent =
+    if (field.startDate>ctx.today) draft.lastDate=draft.lastVolume="";
+    const last = parseDecimal(draft.lastVolume);
+    if ((draft.lastDate || draft.lastVolume) && (!isValidIsoDate(draft.lastDate) || draft.lastDate > ctx.today || draft.lastDate < field.startDate || !(last>0))) {
+      stepError = 'Oxirgi sug‘orish uchun mavsum ichidagi sana va musbat hajm kiriting yoki ikkisini ham bo‘sh qoldiring.';
+      draw(); return;
+    }
+    const initialEvent = draft.lastDate ? {fieldId:field.id, date:draft.lastDate, type:'irrigation',m3:last} :
       isValidIsoDate(field.startDate) && field.startDate <= ctx.today
         ? {
             fieldId: field.id,
@@ -393,6 +397,7 @@ export function renderOnboarding(container, ctx) {
 
       hero.appendChild(el('h1', { className: 'big', text: 'Dala qayerda?' }));
       sec.appendChild(el('p', { className: 'sec-lead', text: 'Ob-havo va tuproqni shu joyga qarab topamiz.' }));
+      sec.appendChild(el('p',{className:'field-hint',text:'Ob-havo va tuproq uchun yaxlitlangan nuqta Open-Meteo va SoilGrids xizmatlariga yuboriladi. Yo‘ldosh tahlili alohida yoqiladi.'}));
       sec.appendChild(gpsBtn);
       sec.appendChild(el('div', { className: 'field-group' }, el('label', { for: 'ob-region', text: 'Yoki viloyatni tanlang' }), regionSelect, coordNote, mapHint, coords.node));
     } else if (step === 2) {
@@ -549,6 +554,10 @@ export function renderOnboarding(container, ctx) {
       ensureSoilFetch();
       hero.appendChild(el('h1', { className: 'big', text: 'Tuproq va sizot suvi?' }));
 
+      if (['error','offline','none'].includes(soilState.status)) {
+        sec.appendChild(el('p',{className:'note is-info', text:'Xarita ma’lumoti olinmadi. Tuproqni qo‘lda tanlang.'}));
+        sec.appendChild(el('button',{type:'button', className:'btn', text:'Xaritani qayta tekshirish', onClick:()=>{soilCacheKey=null; draw();}}));
+      }
       if (soilState.status === 'loading') {
         sec.appendChild(el('p', { className: 'note is-info', text: 'Xaritadan tuproq taxmini olinmoqda... Kutmasdan o‘zingiz ham tanlashingiz mumkin.' }));
       } else if (soilState.status === 'ok' && soilState.data && SOILS[soilState.data.soilId]) {
@@ -652,6 +661,15 @@ export function renderOnboarding(container, ctx) {
     } else if (step === 5) {
       hero.appendChild(el('h1', { className: 'big', text: 'Nasos va suv sarfi?' }));
       sec.appendChild(el('p', { className: 'sec-lead', text: 'Soatni aniq hisoblash uchun kerak. Bilmasangiz ham hozir saqlay olasiz.' }));
+      sec.appendChild(el('div',{className:'field-group'}, el('label',{for:'ob-source',text:'Suv qayerdan keladi?'}),
+        el('select',{id:'ob-source', onChange:e=>{draft.waterSource=e.target.value;}},
+          [['','Hozircha noma’lum'],['canal','Kanal yoki ariq'],['well','Quduq'],['pond','Hovuz']].map(([value,text])=>el('option',{value,text,selected:value===draft.waterSource})))));
+      if (draft.startDate<=ctx.today) sec.appendChild(el('div',{className:'field-group'},
+        el('label',{for:'ob-last',text:'Oxirgi sug‘orish sanasi (ixtiyoriy)'}),
+        el('input',{id:'ob-last',type:'date',min:draft.startDate,max:ctx.today,value:draft.lastDate,onInput:e=>{draft.lastDate=e.target.value;}}),
+        el('label',{for:'ob-volume',text:'Berilgan suv, m³'}),
+        el('input',{id:'ob-volume',inputmode:'decimal',value:draft.lastVolume,onInput:e=>{draft.lastVolume=e.target.value;}}),
+        el('p',{className:'field-hint',text:'Bilmasangiz ikkala katakni bo‘sh qoldiring. Boshlang‘ich namlik yarim nam deb olinadi.'})));
       const options = [
         { id: 'meter', label: 'Hisoblagich' },
         { id: 'emitter', label: 'Tomizgich' },
@@ -689,7 +707,7 @@ export function renderOnboarding(container, ctx) {
           suggestion.textContent = shiftSuggestionText(result);
           suggestion.hidden = false;
         } catch {
-          suggestion.textContent = 'Shift sonini hisoblab bo‘lmadi.';
+          suggestion.textContent = 'Navbat sonini hisoblab bo‘lmadi.';
           suggestion.hidden = false;
         }
       }
@@ -730,7 +748,7 @@ export function renderOnboarding(container, ctx) {
       } else if (draft.flowMode === 'later') {
         sec.appendChild(el('p', { className: 'note is-info', text: 'Dala saqlangach «Dala» → «Tahrirlash» bo‘limida idish sinovini kiritishingiz mumkin. Hozircha suv hajmi litr va m³ da ko‘rsatiladi.' }));
       } else {
-        sec.appendChild(el('p', { className: 'field-hint', text: 'Hechqisi yo‘q — ilova suvni litr va m³ da aytadi, boshlang‘ich namlikni yarim nam deb oladi va qo‘lda tekshirishni eslatadi.' }));
+        sec.appendChild(el('p', { className: 'field-hint', text: 'Hechqisi yo‘q — ilova suvni litr va m³ da aytadi,  qo‘lda tekshirishni eslatadi.' }));
       }
 
       const shiftOptions = [
@@ -738,8 +756,8 @@ export function renderOnboarding(container, ctx) {
         ['other', 'Boshqa'], ['unknown', 'Bilmayman'],
       ];
       sec.appendChild(el('div', { className: 'field-group' },
-        el('h2', { className: 'sec-title', id: 'ob-shifts-title', text: 'Dala necha shiftga (navbatga) bo‘linadi?' }),
-        el('p', { className: 'field-hint', text: 'Dala qismlari birin-ketin sug‘orilsa, har bir qism bitta shift bo‘ladi.' }),
+        el('h2', { className: 'sec-title', id: 'ob-shifts-title', text: 'Dala necha navbatga bo‘linadi?' }),
+        el('p', { className: 'field-hint', text: 'Dala qismlari birin-ketin sug‘orilsa, har bir qism bitta navbat bo‘ladi.' }),
         suggestion,
         el('div', { className: 'choice-grid', role: 'group', 'aria-labelledby': 'ob-shifts-title' },
           shiftOptions.map(([value, label]) => el('button', {
@@ -756,7 +774,7 @@ export function renderOnboarding(container, ctx) {
           }))
         ),
         draft.shiftChoice === 'other' ? el('div', { className: 'field-group' },
-          el('label', { for: 'ob-shift-count', text: 'Shiftlar soni (2–24 ta)' }),
+          el('label', { for: 'ob-shift-count', text: 'Navbatlar soni (2–24 ta)' }),
           el('input', {
             id: 'ob-shift-count', type: 'number', min: 2, max: 24, step: 1, value: draft.shiftRaw,
             onInput: (ev) => { draft.shiftRaw = ev.target.value; },

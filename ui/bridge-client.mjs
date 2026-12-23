@@ -798,7 +798,7 @@ export function createPump(opts = {}) {
       return {
         code: 'invalid_id',
         status: 0,
-        textUz: 'Dala yoki shift belgisi noto‘g‘ri ("/" bo‘lishi mumkin emas).',
+        textUz: 'Dala yoki navbat belgisi noto‘g‘ri ("/" bo‘lishi mumkin emas).',
       };
     }
     return null;

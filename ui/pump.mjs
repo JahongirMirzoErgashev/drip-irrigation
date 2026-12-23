@@ -9,7 +9,7 @@ const BLOCK_INFO = {
   },
   not_commissioned: {
     title: 'Jo‘mraklar sinovdan o‘tmagan',
-    todo: 'Har bir shift uchun «1 daqiqa sinash» tugmasini bosib, suv haqiqatan ham kerakli joyga borishini tekshiring.',
+    todo: 'Har bir navbat uchun «1 daqiqa sinash» tugmasini bosib, suv haqiqatan ham kerakli joyga borishini tekshiring.',
   },
   no_plan: {
     title: 'Sug‘orish rejasi yo‘q',
@@ -17,7 +17,7 @@ const BLOCK_INFO = {
   },
   not_today: {
     title: 'Rejadagi sug‘orish bugun emas',
-    todo: 'Keyingi sug‘orish kunini «Bugun» yoki «Prognoz» bo‘limida ko‘ring.',
+    todo: 'Keyingi sug‘orish kunini «Bugun» yoki «Reja» bo‘limida ko‘ring.',
   },
   already_done: {
     title: 'Bu dala bugun allaqachon sug‘orilgan',
@@ -252,14 +252,14 @@ function getShiftList(ctx) {
 }
 
 function shiftNameFor(shifts, shiftId) {
-  if (!shiftId) return 'Shift';
+  if (!shiftId) return 'Navbat';
   const match = Array.isArray(shifts) ? shifts.find((s) => s.id === shiftId) : null;
   if (match) return match.name;
   return shiftId === 'all' ? 'Butun dala' : String(shiftId);
 }
 
 function shiftNameForField(ctx, fieldId, shiftId) {
-  if (!shiftId) return 'Shift';
+  if (!shiftId) return 'Navbat';
   const field = getFieldById(ctx, fieldId);
   if (field) {
     return shiftNameFor(getShiftListForField(field), shiftId);
@@ -1039,7 +1039,7 @@ function renderAutoSection(fieldStatus, status, pump, ctx, redraw) {
           )
         : resuming ? null : el('div', {
             className: 'note is-ok',
-            text: 'Hamma shartlar tayyor — shift vaqti kelganda avtomatik boshlanadi.',
+            text: 'Hamma shartlar tayyor — navbat vaqti kelganda avtomatik boshlanadi.',
           })
       : null
   );
@@ -1096,7 +1096,7 @@ function renderShiftsSection(fieldStatus, status, shifts, ctx, pump, redraw) {
             onSubmit: async (ev) => {
               ev.preventDefault();
               if (!key) {
-                uiState.manualError = 'Dala yoki shift belgisi noto‘g‘ri ("/" bo‘lishi mumkin emas).';
+                uiState.manualError = 'Dala yoki navbat belgisi noto‘g‘ri ("/" bo‘lishi mumkin emas).';
                 redraw();
                 return;
               }
@@ -1206,7 +1206,7 @@ function renderShiftsSection(fieldStatus, status, shifts, ctx, pump, redraw) {
           text: '1 daqiqa sinash',
           onClick: async () => {
             if (!key) {
-              uiState.actionMsg = 'Dala yoki shift belgisi noto‘g‘ri ("/" bo‘lishi mumkin emas).';
+              uiState.actionMsg = 'Dala yoki navbat belgisi noto‘g‘ri ("/" bo‘lishi mumkin emas).';
               uiState.actionKind = 'bad';
               uiState.actionIsStarting = false;
               redraw();
@@ -1254,7 +1254,7 @@ function renderShiftsSection(fieldStatus, status, shifts, ctx, pump, redraw) {
   return el(
     'section',
     { className: 'sec card' },
-    el('h2', { className: 'sec-title', text: 'Shiftlar va jo‘mraklar' }),
+    el('h2', { className: 'sec-title', text: 'Navbatlar va jo‘mraklar' }),
     otherFieldRunning
       ? el('p', {
           className: 'note is-info',
@@ -1274,7 +1274,7 @@ function renderShiftsSection(fieldStatus, status, shifts, ctx, pump, redraw) {
         })
       : el('p', {
           className: 'field-hint',
-          text: 'Hozircha shift vaqti belgilanmagan. Har bir jo‘mrakni qo‘lda sinashingiz mumkin.',
+          text: 'Hozircha navbat vaqti belgilanmagan. Har bir jo‘mrakni qo‘lda sinashingiz mumkin.',
         }),
     el('ul', { className: 'cp-list' }, rows)
   );
@@ -1463,7 +1463,7 @@ function renderDeviceSetup(status, field, shifts, ctx, pump, redraw) {
         text: `${shift.name}: 1 daqiqa sinash`,
         onClick: async () => {
           if (!key) {
-            uiState.deviceMsg = 'Dala yoki shift belgisi noto‘g‘ri ("/" bo‘lishi mumkin emas).';
+            uiState.deviceMsg = 'Dala yoki navbat belgisi noto‘g‘ri ("/" bo‘lishi mumkin emas).';
             uiState.deviceKind = 'bad';
             redraw();
             return;
@@ -1516,7 +1516,7 @@ function renderDeviceSetup(status, field, shifts, ctx, pump, redraw) {
         }
         for (const shift of shifts) {
           if (!isValidId(shift.id)) {
-            uiState.deviceMsg = `${shift.name} shift belgisi noto‘g‘ri ("/" bo‘lishi mumkin emas).`;
+            uiState.deviceMsg = `${shift.name} navbat belgisi noto‘g‘ri ("/" bo‘lishi mumkin emas).`;
             uiState.deviceKind = 'bad';
             redraw();
             return;

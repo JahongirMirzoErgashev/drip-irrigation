@@ -1,9 +1,12 @@
+import {shapeKey} from './ui/boundary.mjs';
+import {fieldQueue,newSeason} from './ui/ledger.mjs';
 import { diffDays } from './engine/index.mjs';
 import { initLookControls } from './ui/look.mjs';
 import {
   clear,
   el,
   icon,
+  formatM3,
   isValidIsoDate,
   makeId,
   todayTashkent,
@@ -61,8 +64,8 @@ const DEMO_FIELD = {
   gmr: null,
   waterSource: 'canal',
   shifts: [
-    { id: 's1', name: '1-shift', areaHa: 0.5 },
-    { id: 's2', name: '2-shift', areaHa: 0.5 },
+    { id: 's1', name: '1-navbat', areaHa: 0.5 },
+    { id: 's2', name: '2-navbat', areaHa: 0.5 },
   ],
   startHour: null,
   level: 'mid',
@@ -94,7 +97,6 @@ const SUB_ROUTES_OF_FIELD = new Set([
   'field-edit',
   'field-new',
   'quick',
-  'history',
   'about',
   'guide',
 ]);
@@ -258,7 +260,7 @@ function readDataset() {
 function applyDataset(dataset) {
   for (const field of state.fields) {
     const next = dataset.fields.find((f) => f.id === field.id);
-    const moved = !next || next.lat !== field.lat || next.lon !== field.lon;
+    const moved = !next || next.lat !== field.lat || next.lon !== field.lon || shapeKey(next)!==shapeKey(field);
     if (moved || next.areaHa !== field.areaHa || next.cropId !== field.cropId ||
         next.startDate !== field.startDate) state.liveByField.delete(field.id);
     if (moved) dropLive(field.id);
@@ -407,7 +409,12 @@ function updateRunningBar() {
 }
 
 function updateNavActive() {
-  const navTab = SUB_ROUTES_OF_FIELD.has(state.route) ? 'field' : state.route;
+  const hasPump=['paired','offline'].includes(state.pump?.state)||shouldShowRunningBar(state.pump);
+  for(const btn of navButtons) {
+    if(btn.dataset.route==='pump')btn.hidden=!hasPump;
+    if(btn.dataset.route==='history')btn.hidden=hasPump;
+  }
+  const navTab = (state.route==='pump'&&!hasPump || state.route==='history'&&hasPump) ? 'field' : SUB_ROUTES_OF_FIELD.has(state.route) ? 'field' : state.route;
   for (const btn of navButtons) {
     btn.setAttribute('aria-current', btn.dataset.route === navTab ? 'page' : 'false');
   }
@@ -433,7 +440,7 @@ function fieldMatchesLiveInput(field) {
   const current = state.fields.find((f) => f.id === field.id);
   return Boolean(current && current.lat === field.lat && current.lon === field.lon &&
     current.areaHa === field.areaHa && current.startDate === field.startDate &&
-    current.cropId === field.cropId);
+    current.cropId === field.cropId && shapeKey(current)===shapeKey(field));
 }
 
 function buildSyncPayload() {
@@ -454,7 +461,7 @@ function buildSyncPayload() {
   });
   const fieldIds = new Set(preparedFields.map((field) => field.id));
   const payload = {
-    fields: preparedFields,
+    fields: preparedFields.map(({book,boundary,satellite,...rest})=>rest),
     events: engineEvents(state.events).filter((event) => fieldIds.has(event.fieldId)),
     deletedFieldIds: state.deleted.fields,
     deletedEventIds: state.deleted.events,
@@ -474,7 +481,7 @@ function mergeSyncReply(data, reply) {
   for (const field of reply.fields) {
     if (typeof field?.id !== 'string' || !field.id || deletedFields.has(field.id)) continue;
     const local = fields.get(field.id);
-    if (!local || fieldRevision(field) > fieldRevision(local)) fields.set(field.id, stripComputed(field));
+    if (!local || fieldRevision(field) > fieldRevision(local)) fields.set(field.id, {...local,...stripComputed(field),...(local&&(local.lat!==field.lat||local.lon!==field.lon)?{boundary:null,satellite:false}:{})});
   }
   const events = new Map(data.events
     .filter((event) => fields.has(event.fieldId) && !deletedEvents.has(event.id))
@@ -714,7 +721,9 @@ function saveField(rawField, isNew, initialEvent = null) {
       showBanner('Dala o‘zgargan. Dalalar ro‘yxatini tekshiring.');
       return false;
     }
-    const field = stampField(rawField, previous);
+    const moved=previous&&(previous.lat!==rawField.lat||previous.lon!==rawField.lon);
+    const seasonChange=previous && previous.startDate!==rawField.startDate ? {book:newSeason(previous,rawField.startDate)} : {};
+    const field = stampField({...previous,...rawField,...seasonChange,...(moved?{boundary:null,satellite:false}:{})}, previous);
     if (isNew) {
       data.fields.push(field);
       if (initialEvent) data.events.push({ ...initialEvent, id: makeId('ev'), fieldId: field.id });
@@ -740,6 +749,10 @@ function patchField(id, props) {
     const index = data.fields.findIndex((field) => field.id === id);
     if (index < 0) return false;
     const field = data.fields[index];
+    const edited=state.fields.find(f=>f.id===id);
+    if (edited && fieldRevision(field)>fieldRevision(edited)){
+      showBanner('Boshqa oynada o‘zgarish bor. Sahifani yangilab qayta urinib ko‘ring.');return false;
+    }
     data.fields[index] = stampField({ ...field, ...props, id }, field);
     return true;
   })) return false;
@@ -894,6 +907,14 @@ function buildCtx() {
       return getEvents();
     },
     activeField,
+    modelFor(f){
+      if(f.id===activeField?.id)return state.model;
+      try{return buildModel({field:f,region:getRegion(f.regionId),live:state.liveByField.get(f.id)||null,events:getEventsForField(f.id),today:getToday(),place:placeAt(f.lat,f.lon)});}catch{return null;}
+    },
+    sourceFor(f){
+      const live=state.liveByField.get(f.id);
+      return !live?.daily?'Hududiy iqlim · taxmin':isLiveStale(live)?'Saqlangan prognoz · yangilang':'Prognoz';
+    },
     isDemo: state.isDemo,
     today: getToday(),
     model: state.model,
@@ -981,6 +1002,15 @@ function render() {
     default:
       renderHome(mainEl, ctx);
   }
+  if(state.route==='today'&&ctx.activeField&&mainEl.firstElementChild){
+    const view=mainEl.firstElementChild;
+    view.classList.add('today-layout');
+    const side=el('aside',{className:'day-side'});
+    const queue=fieldQueue(ctx);if(queue)side.appendChild(queue);
+    const days=(ctx.model?.plan?.days||[]).filter(d=>d.irrigationM3>0);
+    if(days.length)side.appendChild(el('section',{className:'sec wide-plan'},el('h2',{className:'sec-title',text:'15 kunlik suv rejasi'}),days.map(day=>el('div',{className:'row'},el('span',{className:'row-main',text:day.date}),el('strong',{text:formatM3(day.irrigationM3)}))),el('button',{className:'btn',text:'Rejani ochish',onClick:()=>navigate('forecast')})));
+    if(side.childNodes.length)view.appendChild(side);
+  }
   if (preserveFocus) focusRouteHeading();
 }
 
@@ -1041,6 +1071,15 @@ function registerServiceWorker() {
     window.addEventListener('load', async () => {
       try {
         const registration = await navigator.serviceWorker.register('./sw.js');
+        const badge=document.getElementById('offline-ready');
+        if(badge)navigator.serviceWorker.ready.then(reg=>{
+          const channel=new MessageChannel();
+          channel.port1.onmessage=e=>{
+            badge.textContent=e.data?'Oflayn ishlashga tayyor':'Oflayn fayllar to‘liq emas';
+            channel.port1.close();
+          };
+          reg.active?.postMessage('check-core',[channel.port2]);
+        });
         // A version downloaded last time is waiting: switch now, before the farmer starts typing.
         if (registration.waiting && navigator.serviceWorker.controller) {
           navigator.serviceWorker.addEventListener('controllerchange', () => window.location.reload(), { once: true });
@@ -1104,6 +1143,7 @@ function initPump() {
         state.lastPumpState = nowPumpState;
 
         updateRunningBar();
+        updateNavActive();
 
         if (!state.isDemo && nowPumpState === 'paired') {
           const justPaired = prevPumpState !== 'paired';
@@ -1179,7 +1219,7 @@ async function init() {
     repaint();
   });
   // Look for the pump box once at start; without a box this is one 404 or a failed request.
-  void state.pump?.refresh();
+  if (!window.location.hostname?.endsWith('.github.io')) void state.pump?.refresh();
 }
 
 init();

@@ -1,4 +1,5 @@
-const CACHE_NAME = 'tomchi-v36';
+const CACHE_PREFIX = 'tomchi:' + new URL('./', self.location.href).pathname + ':';
+const CACHE_NAME = CACHE_PREFIX + 'tomchi-v37';
 
 const PRECACHE_URLS = [
   './',
@@ -12,6 +13,11 @@ const PRECACHE_URLS = [
   './icon-512.png',
   './ui/crop-pump.css',
   './ui/dom.mjs',
+  './ui/boundary.mjs',
+  './ui/ledger.mjs',
+  './ui/station.mjs',
+  './ui/vendor/leaflet.css',
+  './ui/vendor/leaflet.js',
   './ui/look.mjs',
   './ui/charts.mjs',
   './ui/home.mjs',
@@ -65,31 +71,45 @@ const PRECACHE_URLS = [
   './engine/agronomy.mjs',
 ];
 
+const core = PRECACHE_URLS.filter((path) => !path.endsWith('.jpg') && !path.endsWith('leaflet.js'));
+const optional = PRECACHE_URLS.filter((path) => !core.includes(path));
 self.addEventListener('install', (event) => {
-  event.waitUntil((async () => {
-    const cache = await caches.open(CACHE_NAME);
-    // Bypass the HTTP cache so an updated version never pulls stale files.
-    await cache.addAll(PRECACHE_URLS.map((url) => new Request(url, { cache: 'reload' })));
-    // A new version waits until the app asks for it at its next opening (see app.mjs), so that an open page
-    // never gets modules of two versions. Pages before v30 cannot ask.
-    const versions = (await caches.keys()).map((key) => Number(/^tomchi-v(\d+)$/.exec(key)?.[1]));
-    if (versions.some((version) => version < 30)) self.skipWaiting();
-  })());
+  event.waitUntil(
+    (async () => {
+      const cache = await caches.open(CACHE_NAME);
+      // Bypass the HTTP cache so an updated version never pulls stale files.
+      await cache.addAll(core.map((url) => new Request(url, { cache: 'reload' })));
+      // A new version waits until the app asks for it at its next opening (see app.mjs), so that an open page
+      // never gets modules of two versions. Pages before v30 cannot ask.
+      // Hech bir boshqa loyiha keshini o‘zgartirmaymiz.
+    })(),
+  );
 });
 
 self.addEventListener('message', (event) => {
   if (event.data === 'activate') self.skipWaiting();
+  if (event.data === 'check-core')
+    event.waitUntil(
+      (async () => {
+        const cache = await caches.open(CACHE_NAME);
+        const ready = (await Promise.all(core.map((path) => cache.match(path)))).every(Boolean);
+        event.ports[0]?.postMessage(ready);
+      })(),
+    );
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(
-        keys
-          .filter((key) => key !== CACHE_NAME)
-          .map((key) => caches.delete(key))
-      )
-    )
+    (async () => {
+      const keys = await caches.keys();
+      await Promise.all(
+        keys.filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME).map((key) => caches.delete(key)),
+      );
+      const cache = await caches.open(CACHE_NAME);
+      await Promise.allSettled(
+        optional.map(async (path) => cache.addAll([new Request(path, { cache: 'reload' })])),
+      );
+    })(),
   );
 });
 
@@ -113,8 +133,9 @@ self.addEventListener('fetch', (event) => {
     key = './';
   }
   event.respondWith(
-    caches.open(CACHE_NAME)
+    caches
+      .open(CACHE_NAME)
       .then((cache) => cache.match(key))
-      .then((cached) => cached || fetch(request))
+      .then((cached) => cached || fetch(request)),
   );
 });

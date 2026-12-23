@@ -1,3 +1,4 @@
+import {bookFor,overlap,requests,fieldQueue} from './ledger.mjs';
 import { CROPS, hoursText } from '../engine/index.mjs';
 import { renderPlanChart } from './charts.mjs';
 import {
@@ -45,13 +46,11 @@ function buildAgreementSummary(forecastRows) {
 }
 
 /** Water request amounts: whole m³, one decimal for a small plot, where rounding would swallow the range. */
-const requestM3 = (m3) => (m3 < 10 ? formatNum(m3, 1) : formatIntSpaced(m3));
+const requestM3 = (m3) => (m3 < 1 ? formatNum(m3, 4) : formatNum(m3, 1));
 
 function buildRequestCopyText(field, crop, req) {
   const cropName = crop ? crop.nameUz : field.cropId;
-  const fromStr = formatDateUz(req.from);
-  const toStr = formatDateUz(req.to);
-  return `Suv olish arizasi: ${field.name} (${formatNum(field.areaHa, 2)} ga, ${cropName}). Muddat: ${fromStr}–${toStr}. Kerakli suv: ${requestM3(req.m3)} m³ (ob-havoga qarab ${requestM3(req.lowM3)}–${requestM3(req.highM3)} m³). Maqsad: tomchilatib sug‘orish.`;
+  return `Buyurtmanoma qoralamasi. Yetkazib beruvchi: ${bookFor(field).supplier||'_____'}; suv olish joyi: ${bookFor(field).point||'_____'}. Dala: ${field.name} (${formatNum(field.areaHa, 2)} ga, ${cropName}). Muddat: ${req.from} – ${req.to}. Kerakli suv: ${requestM3(req.m3)} m³. Maqsad: tomchilatib sug‘orish.`;
 }
 
 /** One figure of a forecast day. The label comes first for screen readers, the number is shown above it. */
@@ -93,7 +92,7 @@ export function renderForecast(container, ctx) {
   const forecastByDate = new Map(forecast.map((r) => [r.date, r]));
   const plan = model?.plan || null;
   const req = model?.request ?? null;
-  const needsWater = Number.isFinite(req?.m3) && req.m3 >= 0.05;
+  const needsWater = Number.isFinite(req?.m3) && req.m3 > 0;
   const planDaysList = Array.isArray(plan?.days) ? plan.days.slice(0, 15) : [];
   const agr = buildAgreementSummary(forecast.slice(0, 15));
 
@@ -182,7 +181,11 @@ export function renderForecast(container, ctx) {
       )
     );
   } else {
-    wrap.appendChild(
+    const days=el('details',{className:'fold'},el('summary',{text:'Barcha 15 kunni ko‘rish'}));
+    const irr=planDaysList.filter(d=>d.irrigationM3>0);
+    if(irr.length)wrap.appendChild(el('section',{className:'sec'},el('h2',{className:'sec-title',text:'Sug‘orish kunlari'}),irr.map(d=>el('div',{className:'row'},el('strong',{className:'row-main',text:formatDayLabelUz(d.date,today)}),el('span',{className:'row-side',text:formatM3(d.irrigationM3)+(d.hours?' · '+hoursText(d.hours):'')})))));
+    wrap.appendChild(days);
+    days.appendChild(
       el(
         'section',
         { className: 'sec' },
@@ -241,25 +244,31 @@ export function renderForecast(container, ctx) {
     );
   }
 
+  const queue=fieldQueue(ctx);if(queue) wrap.appendChild(queue);
+  const register=ctx.isDemo?null:requests(ctx,field,req);if(register) wrap.appendChild(register);
   // Water application (Water Code art. 33)
-  if (field.waterSource === 'well') {
+  if(!field.waterSource || field.waterSource==='pond'){
+    wrap.appendChild(el('p',{className:'note is-info',text:field.waterSource?'Hovuzni to‘ldirish uchun buyurtma talabini suv ta’minotchisi bilan tekshiring.':'Buyurtma hisobidan oldin Dala → Tahrirlash bo‘limida suv manbasini tanlang.'}));
+  } else if (field.waterSource === 'well') {
     wrap.appendChild(
       el(
         'section',
         { className: 'sec' },
         el('h2', { className: 'sec-title', text: 'Suv arizasi' }),
-        el('p', { className: 'note is-ok', text: 'Quduq suvi uchun ariza shart emas.' })
+        el('p', { className: 'note is-ok', text: '33-modda bo‘yicha istisno yer osti suvini o‘z hisobidan sug‘orish quduqlari orqali olishga tegishli. Boshqa holatlarda suv ta’minotchisi bilan tekshiring.' })
       )
     );
   } else if (needsWater) {
-    const copyText = buildRequestCopyText(field, crop, req);
+    const repeated=overlap(bookFor(field).orders,req);
+    const copyText = buildRequestCopyText(repeated?{...field,book:repeated}:field,crop,repeated?{...repeated,lowM3:null,highM3:null}:req);
     const fallbackBox = el('textarea', {
       className: 'input copy-area',
       readonly: true,
       hidden: true,
-      value: copyText,
+
       'aria-label': 'Ariza matni',
     });
+    fallbackBox.value=copyText;
     const copyBtn = el('button', {
       type: 'button',
       className: 'btn btn-primary btn-block',
@@ -286,7 +295,7 @@ export function renderForecast(container, ctx) {
         'section',
         { className: 'sec' },
         el('h2', { className: 'sec-title', text: 'Suv arizasi (Suv kodeksi, 33-modda)' }),
-        el('p', { className: 'sec-lead', text: 'Suv olishdan 10 kun oldin topshiring.' }),
+        el('p', { className: 'sec-lead', text: 'Hisob taxminiy. Buyurtmani tasdiqlangan shaklda suv olishdan 10 kun oldin topshiring.' }),
         el(
           'div',
           { className: 'row' },
@@ -295,8 +304,8 @@ export function renderForecast(container, ctx) {
             { className: 'row-main' },
             el('span', { text: `${formatDateUz(req.from)} – ${formatDateUz(req.to)}` }),
             el('span', { className: 'row-sub num', text: `1 gektarga: ${formatIntSpaced(req.m3PerHa)} m³` }),
-            req.submitBy === today
-              ? el('span', { className: 'pill is-warn', text: 'Bugun topshiring' })
+            repeated ? el('span',{className:'pill is-ok',text:repeated.status}) : req.submitBy === today
+              ? el('span', { className: 'pill is-warn', text: 'Bugun tekshiring' })
               : el('span', { className: 'row-sub', text: `Topshirish muddati: ${formatDateUz(req.submitBy)}` })
           ),
           el(
@@ -307,12 +316,15 @@ export function renderForecast(container, ctx) {
         ),
         el('p', {
           className: 'row-sub num',
-          text: `Ob-havo o‘zgarsa, kerakli suv ${requestM3(req.lowM3)}–${requestM3(req.highM3)} m³ orasida bo‘ladi (±${req.uncertaintyPct}%).`,
+          text: `Rejalash uchun ${requestM3(req.lowM3)}–${requestM3(req.highM3)} m³ (±${req.uncertaintyPct}%).`,
         }),
         req.uncertaintyPct >= 30
           ? el('p', { className: 'note is-warn', text: 'Prognoz kunlari kam — ±30% farq bo‘lishi mumkin.' })
           : null,
-        copyBtn,
+        el('p',{className:'field-hint',text:'Taxminiy rejalash oralig‘i · '+req.sources.forecastDays+' kun prognoz, '+req.sources.climateDays+' kun iqlim. Oraliq dasturdagi taxminiy foiz bilan hisoblangan.'}),
+        el('a',{href:'https://lex.uz/uz/mact/-7655343',target:'_blank',rel:'noopener',text:'Suv kodeksi · 33-modda'}),
+        repeated ? el('p',{className:'field-hint',text:'Saqlangan davr · '+repeated.from+' – '+repeated.to+' · '+formatM3(repeated.m3)}) : null,
+        repeated && repeated.status!=='Qoralama' ? null : copyBtn,
         fallbackBox
       )
     );
@@ -331,7 +343,7 @@ export function renderForecast(container, ctx) {
   const isFerganaValley =
     field.regionId === 'andijon' || field.regionId === 'fargona' || field.regionId === 'namangan';
   const stationNoteText = isFerganaValley
-    ? 'Farg‘ona vodiysida ob-havo modellari havoni haqiqiydan quruqroq ko‘rsatadi. Shuning uchun may–avgust oylarida bug‘lanish Farg‘ona meteostansiyasining 1970–2003 yillardagi o‘lchoviga moslab 10–16% kamaytirildi.'
+    ? 'May–avgustda Farg‘ona stansiyasining 1970–2003-yillardagi ma’lumotiga asoslangan 10–16% tuzatish qo‘llanadi. Hududingiz uchun aniqligini «Ma’lumot va manbalar»da yangi stansiya o‘lchovlari bilan tekshiring.'
     : 'Bu viloyat uchun stansiya bilan solishtirish topilmadi, bug‘lanish biroz yuqori chiqishi mumkin.';
   wrap.appendChild(
     el(

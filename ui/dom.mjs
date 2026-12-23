@@ -113,9 +113,9 @@ export function coordinateInputs(prefix, lat, lon, onInput) {
 
 export function shiftSuggestionText({ required, feasible }) {
   if (!feasible) {
-    return `${formatIntSpaced(required)} ta shift kerak bo‘ladi. Kiritilgan nasos sarfi yoki dala maydoni mos kelmaydi.`;
+    return `${formatIntSpaced(required)} ta navbat kerak bo‘ladi. Kiritilgan nasos sarfi yoki dala maydoni mos kelmaydi.`;
   }
-  return required === 1 ? 'Tavsiya: dalani bo‘lish shart emas.' : `Tavsiya: ${required} ta shift.`;
+  return required === 1 ? 'Tavsiya: dalani bo‘lish shart emas.' : `Tavsiya: ${required} ta navbat.`;
 }
 
 export function formatNum(value, decimals = 1) {
@@ -142,6 +142,7 @@ export function formatIntSpaced(value) {
 export function formatLiters(m3) {
   if (m3 === null || m3 === undefined || !Number.isFinite(Number(m3))) return '—';
   // Same precision as the m³ next to it (0,1 m³): single litres would promise what no field pump can keep.
+  if (m3 > 0 && m3 < 0.001) return "1 litrdan kam";
   const litres = Math.abs(Number(m3)) >= 1 ? Math.round(Number(m3) * 10) * 100 : Number(m3) * 1000;
   return `${formatIntSpaced(litres)} litr`;
 }
@@ -149,6 +150,7 @@ export function formatLiters(m3) {
 export function formatM3(m3, decimals = 1) {
   if (m3 === null || m3 === undefined || !Number.isFinite(Number(m3))) return '—';
   // On a small bed "0 m³" would read as no water at all.
+  if (Number(m3)<0 && Number(m3)>-0.1) return '−'+formatLiters(-Number(m3));
   if (Number(m3) > 0 && Number(m3) < 0.1) return formatLiters(m3);
   return `${formatNum(m3, decimals)} m³`;
 }
@@ -305,12 +307,12 @@ export const TERM_DICT = Object.freeze({
   et0: {
     label: 'Havoning bug‘latish kuchi',
     short: 'Havoning bug‘latish kuchi (ET₀)',
-    def: 'O‘simliksiz ochiq joydan issiqlik qancha suv olishi.',
+    def: 'Suv yetarli bo‘lgan etalon maysazor bir kunda sarflashi mumkin bo‘lgan suv.',
   },
   etc: {
     label: 'Daladan bug‘langan suv',
     short: 'Daladan bug‘langan suv',
-    def: 'Tuproq va ekin bir kunda sarflaydigan suv.',
+    def: 'Tuproqdan bug‘langan va o‘simlik orqali havoga chiqqan suvning kunlik yig‘indisi.',
   },
   vpd: {
     label: 'Havoning quruqligi',
@@ -577,7 +579,7 @@ export const WARNING_MESSAGES = {
   },
   low_capacity: {
     severity: 'bad',
-    text: 'Tizim quvvati issiq kunlardagi ehtiyojga yetmasligi mumkin. Sug‘orishni ertaroq boshlang, maydonni shiftlarga bo‘ling yoki filtr va nasosni tekshiring.',
+    text: 'Tizim quvvati issiq kunlardagi ehtiyojga yetmasligi mumkin. Sug‘orishni ertaroq boshlang, maydonni navbatlarga bo‘ling yoki filtr va nasosni tekshiring.',
   },
   shallow_salty_gw: {
     severity: 'bad',

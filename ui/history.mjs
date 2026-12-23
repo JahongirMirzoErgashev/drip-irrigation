@@ -11,18 +11,11 @@ import {
 } from './dom.mjs';
 import { buildBackupPayload, parseAndValidateBackup } from './storage.mjs';
 
-function eventVolumeM3(event, field) {
-  if (event.type !== 'irrigation') return 0;
-  if (Number.isFinite(event.m3)) return event.m3;
-  if (Number.isFinite(event.hours) && field) {
-    const flow = systemFlowM3h(field);
-    if (flow !== null && Number.isFinite(flow)) return event.hours * flow;
-  }
-  return 0;
-}
+import {matches,eventVolumeM3} from './ledger.mjs';
+import {formatM3} from './dom.mjs';
 
 function buildCsv(events, fieldMap) {
-  const header = ['sana', 'dala', 'tur', 'manba', 'hajm_m3', 'soat', 'yomgir_mm', 'izoh'];
+  const header = ['sana', 'dala', 'tur', 'manba', 'hajm_m3', 'soat', 'yomgir_mm', 'izoh', 'reja_m3', 'farq_m3', 'oldingi_m3','keyingi_m3'];
   const rows = [header.join(',')];
   const sorted = [...events].sort((a, b) => a.date.localeCompare(b.date));
   for (const e of sorted) {
@@ -36,21 +29,20 @@ function buildCsv(events, fieldMap) {
         escapeCsvCell(name),
         escapeCsvCell('sug‘orish'),
         escapeCsvCell(src),
-        escapeCsvCell(m3 > 0 ? Math.round(m3 * 10) / 10 : ''),
+        escapeCsvCell(m3 > 0 ? m3 : ''),
         escapeCsvCell(Number.isFinite(e.hours) ? e.hours : ''),
-        '',
-        '',
+        '',escapeCsvCell(e.reason||''),e.planM3??'',e.planM3!=null?Number((m3-e.planM3).toFixed(5)):'',e.meterBefore??'',e.meterAfter??'',
       ].join(','));
     } else if (e.type === 'moisture') {
       const base = e.level ? (MOISTURE_BY_ID[e.level]?.label || e.level) : `${e.vwcPct}%`;
       const label = e.assumed ? `${base} (taxminiy)` : base;
-      rows.push([escapeCsvCell(e.date), escapeCsvCell(name), escapeCsvCell('tuproq_tekshiruvi'), '', '', '', '', escapeCsvCell(label)].join(','));
+      rows.push([escapeCsvCell(e.date), escapeCsvCell(name), escapeCsvCell('tuproq_tekshiruvi'), '', '', '', '', escapeCsvCell(label), '', '', '', ''].join(','));
     } else if (e.type === 'rain') {
-      rows.push([escapeCsvCell(e.date), escapeCsvCell(name), escapeCsvCell('yomgir'), '', '', '', escapeCsvCell(e.mm ?? ''), ''].join(','));
+      rows.push([escapeCsvCell(e.date), escapeCsvCell(name), escapeCsvCell('yomgir'), '', '', '', escapeCsvCell(e.mm ?? ''), '', '', '', '', ''].join(','));
     } else if (e.type === 'stage') {
-      rows.push([escapeCsvCell(e.date), escapeCsvCell(name), escapeCsvCell('bosqich'), '', '', '', '', escapeCsvCell(STAGE_UZ[e.stage] || e.stage || '')].join(','));
+      rows.push([escapeCsvCell(e.date), escapeCsvCell(name), escapeCsvCell('bosqich'), '', '', '', '', escapeCsvCell(STAGE_UZ[e.stage] || e.stage || ''), '', '', '', ''].join(','));
     } else if (e.type === 'task') {
-      rows.push([escapeCsvCell(e.date), escapeCsvCell(name), escapeCsvCell('bajarilgan_ish'), '', '', '', '', escapeCsvCell(e.taskId || '')].join(','));
+      rows.push([escapeCsvCell(e.date), escapeCsvCell(name), escapeCsvCell('bajarilgan_ish'), '', '', '', '', escapeCsvCell(e.taskId || ''), '', '', '', ''].join(','));
     }
   }
   return '\uFEFF' + rows.join('\r\n');
@@ -74,6 +66,10 @@ export function renderHistory(container, ctx) {
   const summarySlot = el('div');
   const listSlot = el('div');
   let csvBtn = null;
+  let period='season';
+  function filtered(){
+    return currentEvents().filter(e=>fieldMap.has(e.fieldId)&&(filterFieldId==='all'||filterFieldId===e.fieldId)&&matches(e,fieldMap.get(e.fieldId),period));
+  }
 
   function currentEvents() {
     return Array.isArray(ctx.events) ? ctx.events : [];
@@ -82,13 +78,8 @@ export function renderHistory(container, ctx) {
   function renderEntries() {
     clear(summarySlot);
     clear(listSlot);
-    const allEvents = currentEvents();
-    if (csvBtn) csvBtn.disabled = allEvents.length === 0;
-
-    const sourceEvents = isDemo || filterFieldId === 'all'
-      ? allEvents.filter((e) => (isDemo && ctx.activeField ? e.fieldId === ctx.activeField.id : true))
-      : allEvents.filter((e) => e.fieldId === filterFieldId);
-
+    const sourceEvents=filtered();
+    if(csvBtn) csvBtn.disabled=!sourceEvents.length;
     const sorted = [...sourceEvents].sort((a, b) => b.date.localeCompare(a.date));
 
     let totalM3 = 0;
@@ -105,8 +96,8 @@ export function renderHistory(container, ctx) {
 
     summarySlot.appendChild(
       el('section', { className: 'sec' },
-        el('span', { className: 'row-sub', text: 'Mavsum jami suvi' }),
-        el('span', { className: 'summary-num', text: `${formatNum(totalM3, 1)} m³` }),
+        el('span', { className: 'row-sub', text:period==='season'?'Mavsum jami suvi':period==='all'?'Barcha davrlar jami':period+'-yil jami' }),
+        el('span', { className: 'summary-num', text: formatM3(totalM3) }),
         el('span', { className: 'field-hint', text: `${irrCount} ta sug‘orish yozuvi${unknownFlowCount > 0 ? ` (${unknownFlowCount} tasida sarf noma’lum)` : ''}.` })
       )
     );
@@ -114,7 +105,7 @@ export function renderHistory(container, ctx) {
     if (sorted.length === 0) {
       listSlot.appendChild(
         el('section', { className: 'sec' },
-          el('p', { className: 'field-hint', text: 'Hozircha yozuv yo‘q. Bugun bo‘limidan «Sug‘ordim» yoki «Tuproqni tekshirdim» tugmasini bosing.' })
+          el('p', { className: 'field-hint', text: 'Tanlangan davrda yozuv yo‘q. Boshqa davrni tekshiring. Bugun bo‘limidan «Sug‘ordim» yoki «Tuproqni tekshirdim» tugmasini bosing.' })
         )
       );
       return;
@@ -134,8 +125,11 @@ export function renderHistory(container, ctx) {
         badgeCls = 'is-info';
         badgeText = e.source === 'bridge' ? 'Nasos' : 'Suv';
         const parts = [];
-        if (m3 > 0) parts.push(`${formatNum(m3, 1)} m³`);
+        if (m3 > 0) parts.push(formatM3(m3));
         if (Number.isFinite(e.hours)) parts.push(hoursText(e.hours));
+        if(e.planM3!=null)parts.push('Reja '+formatM3(e.planM3),'Farq '+formatM3(m3-e.planM3));
+        if(e.meterBefore!=null)parts.push(e.meterBefore+' → '+e.meterAfter);
+        if(e.reason)parts.push(e.reason);
         detail = parts.join(' · ');
       } else if (e.type === 'moisture') {
         title = 'Tuproq tekshiruvi';
@@ -224,6 +218,11 @@ export function renderHistory(container, ctx) {
     )
   );
 
+  wrap.appendChild(el('div',{className:'sec field-group'},el('label',{for:'history-period',text:'Davr'}),
+    el('select',{id:'history-period',onChange:e=>{period=e.target.value;renderEntries();}},
+      el('option',{value:'season',text:'Joriy mavsum'}),el('option',{value:'all',text:'Barcha davrlar'}),
+      [...new Set(currentEvents().map(e=>e.date.slice(0,4)))].sort().reverse().map(y=>el('option',{value:y,text:y+'-yil'}))
+    )));
   wrap.appendChild(summarySlot);
   wrap.appendChild(listSlot);
 
@@ -284,14 +283,21 @@ export function renderHistory(container, ctx) {
       }
     });
 
+    const lastBackup=el('p',{className:'field-hint'});
+    function backupStatus(){
+      let stamp;
+      try {stamp=localStorage.getItem('tomchi.lastBackup');} catch {}
+      lastBackup.textContent=(stamp?'Oxirgi zaxira yuklash so‘rovi · '+stamp:'Hali zaxira yuklanmagan.')+' Telefonni almashtirishdan oldin barcha dalalarni JSON faylga saqlang. Yangi telefonda shu yerda faylni tanlang va tiklashni tasdiqlang.';
+    }
+    backupStatus();
     csvBtn = el('button', {
       type: 'button',
       className: 'btn btn-secondary btn-block',
       disabled: currentEvents().length === 0,
-      text: 'Jadval qilib yuklab olish (CSV)',
+      text: 'Tanlangan yozuvlarni yuklash (CSV)',
       onClick: () => {
-        const csv = buildCsv(currentEvents(), fieldMap);
-        triggerDownload(`tomchi-tarix-${ctx.today}.csv`, csv, 'text/csv;charset=utf-8');
+        const csv = buildCsv(filtered(), fieldMap);
+        triggerDownload(`tomchi-${(fieldMap.get(filterFieldId)?.name||'barcha').replace(/[^a-z0-9_-]/gi,'-')}-${period}-${ctx.today}.csv`, csv, 'text/csv;charset=utf-8');
         ctx.showBanner('CSV jadval yuklab olindi.', 'ok');
       },
     });
@@ -301,6 +307,8 @@ export function renderHistory(container, ctx) {
         el('h2', { className: 'sec-title', text: 'Yuklab olish va zaxira' }),
         el('div', { className: 'btn-stack' },
           csvBtn,
+          el('button',{className:'btn btn-block',text:'Barcha dalalar va davrlar (CSV)',disabled:!currentEvents().length,onClick:()=>triggerDownload('tomchi-barcha-'+ctx.today+'.csv',buildCsv(currentEvents(),fieldMap),'text/csv;charset=utf-8')}),
+          lastBackup,
           el('button', {
             type: 'button',
             className: 'btn btn-block',
@@ -308,7 +316,9 @@ export function renderHistory(container, ctx) {
             onClick: () => {
               const payload = buildBackupPayload({ fields: ctx.fields, events: currentEvents() });
               triggerDownload(`tomchi-zaxira-${ctx.today}.json`, JSON.stringify(payload, null, 2), 'application/json;charset=utf-8');
-              ctx.showBanner('Zaxira fayli yuklab olindi.', 'ok');
+              try {localStorage.setItem('tomchi.lastBackup',ctx.today);} catch {}
+            backupStatus();
+            ctx.showBanner('Zaxira fayli yuklab olindi.', 'ok');
             },
           })
         ),

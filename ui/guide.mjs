@@ -44,6 +44,7 @@ export function renderGuide(container, ctx) {
 
       el('p', { className: 'guide-hint', text: 'Kerakli mavzuni bosing:' }),
 
+      p('Rasmlarda oldingi ko‘rinish ham uchraydi. Hozirgi menyuda «Reja» orqali prognozni, «Tarix» orqali suv hisobini oching.'),
       topic('1. Dalani qanday qo‘shaman?',
         p('Ilova 5 ta savol beradi. Bilmagan joyingizda «Bilmayman» ni bosing, keyin to‘ldirsangiz ham bo‘ladi.'),
         sub('1-savol. Dala qayerda?'),
@@ -68,7 +69,7 @@ export function renderGuide(container, ctx) {
           [73.6, 79.4, 'Ikki shlang qatori orasi necha metr.'],
           [73.6, 94.6, 'Shlangdagi ikki tomizgich orasi necha metr.'],
         ]),
-        p('Shu ekranning pastida dala necha shiftga (navbatga) bo‘linishini tanlang va «Saqlash» ni bosing.'),
+        p('Shu ekranning pastida dala necha navbatga bo‘linishini tanlang va «Saqlash» ni bosing.'),
         note('Suv sarfini yozmasangiz, ilova necha m³ kerakligini aytadi, lekin necha soat sug‘orishni aniq ayta olmaydi.', 'warn')
       ),
 
@@ -92,6 +93,7 @@ export function renderGuide(container, ctx) {
           [92.8, 82.6, 'Telefon kalendariga eslatma qo‘yadi. Reja o‘zgarsa, eskisini o‘chirib, yangisini qo‘ying.'],
         ]),
         sub('Sug‘orishni yozish'),
+        p('«Hisoblagich orqali yozish»ga oldingi va keyingi m³ ko‘rsatkichini kiriting. Ularning farqi haqiqiy sarfga yoziladi. Reja va farq sababini ham saqlashingiz mumkin.'),
         shot('sugordim', 640, 857, 'Sug‘orishni yozish oynasi', [
           [46.5, 22.8, 'Vaqtni bilsangiz «Soat bilan», hisoblagich raqamini bilsangiz «m³ bilan».'],
           [61.1, 60, 'Rejadagidek sug‘organ bo‘lsangiz, bir bosishda yoziladi.'],
@@ -105,19 +107,20 @@ export function renderGuide(container, ctx) {
         ])
       ),
 
-      topic('4. «Prognoz» va suv arizasi',
+      topic('4. «Reja» va suv arizasi',
         shot('prognoz', 640, 434, '15 kunlik bug‘lanish, yomg‘ir va sug‘orish kunlari', [
           [34, 14.3, 'Yashil uchburchak: sug‘orish kuni.'],
           [17.2, 48, 'Och ustun: shu kuni bug‘lanadigan suv.'],
           [55, 27.1, 'To‘q ustun: yomg‘ir.'],
         ]),
-        p('Pastda har bir kunning bug‘lanishi, yomg‘iri, havo namligi va harorati alohida yozilgan. Birinchi 5–7 kun aniqroq, 10 kundan keyingisi taxminiy.'),
+        p('«Barcha 15 kunni ko‘rish»ni oching. Har bir kunning bug‘lanishi, yomg‘iri, havo namligi va harorati alohida yozilgan. Birinchi 5–7 kun aniqroq, 10 kundan keyingisi taxminiy.'),
         sub('Suv arizasi'),
+        p('«Dala» bo‘limida mavsum limiti, suv olish nuqtasi va tashkilotni saqlang. Kanal tanlangan bo‘lsa, «Reja»da qoralama tuzing. Buyurtmani topshirgach holatni o‘zingiz belgilang. Tasdiqlangan hajmni, keyin olingan suvni yozing. Qoldiq olingan suvdan hisoblanadi.'),
         shot('ariza', 640, 676, 'Suv arizasi bo‘limi', [
           [60.8, 38.4, 'Suv kerak bo‘ladigan kunlar.'],
           [80.6, 45.1, 'Shu kunlarga jami qancha suv so‘rash.'],
           [55, 53, 'Arizani qachon topshirish. Suv olishdan 10 kun oldin beriladi.'],
-          [87.4, 86.4, 'Tayyor matnni nusxalaydi. Uni suv tashkilotingizga o‘zingiz yuborasiz, ilova yubormaydi.'],
+          [87.4, 86.4, 'Qoralama matnni nusxalaydi. Tasdiqlangan shaklni o‘zingiz topshirasiz.'],
         ])
       ),
 
@@ -133,12 +136,14 @@ export function renderGuide(container, ctx) {
       ),
 
       topic('6. «Dala» — yer va sozlamalar',
-        p('Bu yerda tuproq tarkibi, gidromodul rayoni, sizot suvi, shiftlar va suv sarfi turadi. «Sizot suvini hisobga qo‘shish» tugmasi chiqsa, bosing: xaritadagi chuqurlik suv hisobiga kiradi. Quduqda o‘zingiz o‘lchagan raqam esa xaritadan aniqroq. Xato kiritgan bo‘lsangiz yoki o‘lchov aniqlangan bo‘lsa, «Barcha dala sozlamalari» ni bosib o‘zgartiring.'),
+        p('Dala chegarasini xaritada burchaklarni bosib belgilang yoki nuqtalarni satrma-satr yozing. Yo‘ldosh tahlili ixtiyoriy. Maydonni tekshirib, kerak bo‘lsa «Tahrirlash»da yangilang.'),
+        p('«Tarix»da dala va davrni tanlash mumkin. CSV tanlangan yozuvlarni, JSON barcha dalalarni saqlaydi.'),
+        p('Bu yerda tuproq tarkibi, gidromodul rayoni, sizot suvi, navbatlar va suv sarfi turadi. «Sizot suvini hisobga qo‘shish» tugmasi chiqsa, bosing: xaritadagi chuqurlik suv hisobiga kiradi. Quduqda o‘zingiz o‘lchagan raqam esa xaritadan aniqroq. Xato kiritgan bo‘lsangiz yoki o‘lchov aniqlangan bo‘lsa, «Barcha dala sozlamalari» ni bosib o‘zgartiring.'),
         p('Yozuvlar faqat shu telefonda saqlanadi. «Tarix, CSV va zaxira» ichidagi «Zaxira nusxa saqlash» ni oyda bir marta bosing: telefon almashsa, hammasini qaytarasiz.')
       ),
 
       topic('7. «Nasos» — avtomatik sug‘orish',
-        p('Bu bo‘lim majburiy emas. Nasosni o‘zingiz yoqsangiz ham ilova to‘liq ishlaydi, uni hozircha ochmasangiz ham bo‘ladi.'),
+        p('«Dala → Uskunalar · Nasos»ni oching. Ulangach «Nasos» pastki menyuda chiqadi. Nasosni o‘zingiz yoqsangiz ham ilova to‘liq ishlaydi, uni hozircha ochmasangiz ham bo‘ladi.'),
         p('Nasosni ilova boshqarishi uchun nasos yonida kichik kompyuter («nasos qutisi») va rele bo‘lishi kerak. Ularni elektrik o‘rnatadi. Keyin:'),
         list([
           'Telefonni nasos turgan joydagi Wi-Fi ga ulang va usta bergan manzilni oching.',
@@ -155,7 +160,7 @@ export function renderGuide(container, ctx) {
             ['Har kuni ertalab', '«Bugun» ni ochib, katta yozuvni o‘qing.'],
             ['Har sug‘organda', '«Sug‘ordim» ni bosib, soat yoki m³ ni yozing.'],
             ['Haftada bir marta', 'Tuproqni qo‘lda tekshiring va filtrni yuving.'],
-            ['Har 10 kunda', '«Prognoz» dagi suv arizasini ko‘ring.'],
+            ['Har 10 kunda', '«Reja» dagi suv arizasini ko‘ring.'],
             ['Oyda bir marta', 'Tomizgichlarni idish bilan tekshiring va zaxira nusxa saqlang.'],
             ['Yangi mavsumda', '«Barcha dala sozlamalari» da ekin va ekish sanasini yangilang.'],
           ].map(([when, what]) => el('div', { className: 'dict-row' },
@@ -163,7 +168,7 @@ export function renderGuide(container, ctx) {
       ),
 
       topic('Ko‘rinishni o‘zgartirish',
-        p('Yuqoridagi tishli g‘ildirak tugmasini bosing va «Klassik» yoki «Liquid Glass» ni tanlang. Klassik quyoshda aniqroq o‘qiladi. Hisob va yozuvlaringiz o‘zgarmaydi.')
+        p('Yuqoridagi tishli g‘ildirak tugmasini bosing va «Klassik» yoki «Shaffof» ni tanlang. Klassik quyoshda aniqroq o‘qiladi. Hisob va yozuvlaringiz o‘zgarmaydi.')
       ),
 
       topic('Tushunarsiz so‘zlar',
@@ -173,7 +178,7 @@ export function renderGuide(container, ctx) {
             ['mm (millimetr)', 'Suv qatlamining qalinligi. 1 mm — har 1 m² ga 1 litr, 1 gektarga 10 m³.'],
             ['Bug‘lanish (ET)', 'Tuproq va ekin bir kunda havoga chiqaradigan suv. Sug‘orish shuni qaytaradi.'],
             ['Sizot suvi', 'Yer ostidagi suv. Yuza bo‘lsa, paxta suvni shimganidek tuproq uni yuqoriga tortadi.'],
-            ['Shift', 'Navbat bilan sug‘oriladigan dala bo‘lagi.'],
+            ['Navbat', 'Navbat bilan sug‘oriladigan dala bo‘lagi.'],
             ['Suv sarfi', 'Tizim bir soatda beradigan suv, m³/soat.'],
             ['Gidromodul rayoni', 'Tuproq va sizot suviga qarab yerlar 9 guruhga bo‘lingan. Har birining suv me’yori har xil.'],
             ['MJ/m²', 'Bir kunda 1 m² yerga tushgan quyosh kuchi. Ko‘p bo‘lsa, suv tez bug‘lanadi.'],

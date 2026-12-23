@@ -1,5 +1,5 @@
 import { CROPS, compensate, hoursText } from '../engine/index.mjs';
-import { clear, el, formatLiters, formatNum, helpControl, parseDecimal } from './dom.mjs';
+import { clear, el, formatM3, formatLiters, formatNum, helpControl, parseDecimal } from './dom.mjs';
 
 export function renderQuick(container, ctx) {
   clear(container);
@@ -35,7 +35,7 @@ export function renderQuick(container, ctx) {
     }
     const kcMid = crop.kc[1];
     const m3 = et0 * kcMid * 10 * area;
-    estOut.textContent = `Taxminiy kunlik bug‘lanish (gullash davri): ${formatNum(m3, 1)} m³ (${formatLiters(m3)}).`;
+    estOut.textContent = `Taxminiy kunlik bug‘lanish (gullash davri): ${formatM3(m3)} (${formatLiters(m3)}).`;
     return m3;
   }
 
@@ -66,12 +66,12 @@ export function renderQuick(container, ctx) {
     }
 
     resultBox.appendChild(el('span', { className: 'row-sub', text: 'Beriladigan suv' }));
-    resultBox.appendChild(el('p', { className: 'big num', text: `${formatNum(res.grossM3, 1)} m³` }));
-    resultBox.appendChild(el('p', { className: 'target-line', text: `${formatLiters(res.grossM3)}${res.hours !== null ? ` · ${hoursText(res.hours)}` : ''}` }));
+    resultBox.appendChild(el('p', { className: 'big num', text: `${formatM3(res.grossM3)}` }));
+    resultBox.appendChild(el('p', { className: 'target-line', text: `${res.grossM3>0&&res.grossM3<0.1?'Hajm litrda':formatLiters(res.grossM3)}${res.hours !== null ? ` · ${hoursText(res.hours)}` : ''}` }));
     resultBox.appendChild(
       el('p', {
         className: 'row-sub num',
-        text: `Sof ehtiyoj: ${formatNum(res.netM3, 1)} m³. Samaradorlik: ${formatNum(euPct, 0)}%.${res.hours === null ? ' Soat uchun suv sarfini kiriting.' : ''}`,
+        text: `Sof ehtiyoj: ${formatM3(res.netM3)}. Samaradorlik: ${formatNum(euPct, 0)}%.${res.hours === null ? ' Soat uchun suv sarfini kiriting.' : ''}`,
       })
     );
   }
@@ -115,7 +115,7 @@ export function renderQuick(container, ctx) {
             onClick: () => {
               const val = updateEstimate();
               if (val !== null) {
-                lostInput.value = formatNum(val, 1);
+                lostInput.value = formatNum(val, 5);
                 calculate();
                 lostInput.scrollIntoView({ behavior: 'auto', block: 'center' });
               }

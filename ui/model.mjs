@@ -818,7 +818,7 @@ export function buildModel({ field, region, live = null, events = [], today, now
       return lazy('shiftsToday', () => {
         const sp = model.shiftPlan;
         if (!Array.isArray(sp)) {
-          throw new Error(errors.shiftPlan || 'Shiftlar rejasi hisoblanmadi');
+          throw new Error(errors.shiftPlan || 'Navbatlar rejasi hisoblanmadi');
         }
         const entry = sp.find((s) => s.date === today);
         return entry && Array.isArray(entry.runs) ? entry.runs : [];
@@ -1014,11 +1014,20 @@ export function buildModel({ field, region, live = null, events = [], today, now
           today,
         });
         const taskEvents = getTaskEvents();
+        const rec=model.rec;
+        const scheduled = rec?.perDay?.find(d=>d.date>=today && d.m3>0)?.date || rec?.date;
+        const waterNote = item => {
+          const needsWater = item.method==='fertigation' || item.products?.some(p=>p.method==='fertigation');
+          if (!needsWater || item.status!=='due' || (scheduled===today && rec.status!=='rain_wait')) return null;
+          const next = scheduled>today ? ' Keyingi suv · '+scheduled+'.' : '';
+          return 'Bugun sug‘orish rejalashtirilmagan.'+next+' Oziqlantirish muddatini agronom bilan aniqlashtiring.';
+        };
         return {
           ...plan,
           items: Array.isArray(plan?.items)
             ? plan.items.map((item) => ({
                 ...item,
+                waterNote: waterNote(item),
                 done: isTaskDone(item, taskEvents, field.startDate, today),
               }))
             : [],

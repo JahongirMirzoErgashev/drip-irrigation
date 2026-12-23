@@ -1,3 +1,4 @@
+import {shapeKey,polygonFeature} from './boundary.mjs';
 import {
   CROPS,
   addDays,
@@ -393,7 +394,7 @@ async function fetchSatellite(field, today, { fetchImpl, parentSignal }) {
   let req;
   let feature;
   try {
-    feature = fieldBox(lat5, lon5, field.areaHa);
+    feature = field.boundary ? polygonFeature(field.boundary) : fieldBox(lat5, lon5, field.areaHa);
     req = stacRequest(lat5, lon5, from, today);
   } catch {
     return defaultSatState();
@@ -514,7 +515,7 @@ export async function loadLive(field, opts = {}) {
     const force = Boolean(opts.force);
     const onUpdate = typeof opts.onUpdate === 'function' ? opts.onUpdate : null;
     const reqPos2 = posKey2(field);
-    const reqPos5 = posKey5(field);
+    const reqPos5 = posKey5(field)+shapeKey(field);
 
     const existingFlight = inFlight.get(field.id);
     if (existingFlight) {
@@ -542,7 +543,8 @@ export async function loadLive(field, opts = {}) {
     const weatherFresh = !force && isWeatherFresh(cached, field, today);
     const archiveNeeded = isArchiveNeeded(cached, field, today);
     const soilFresh = isSoilFresh(cached?.soil, samePos2);
-    const inSeason = isDuringSeason(field, today);
+    const isCenter=Object.values(engine.CLIMATE_BY_ID).some(r=>r.lat===field.lat&&r.lon===field.lon);
+    const inSeason = field.satellite===true && (!isCenter||!!field.boundary) && isDuringSeason(field, today);
     const sameSatBox = samePos5 && cached.satAreaHa === field.areaHa;
     const satFresh = isSatFresh(cached?.sat, sameSatBox, inSeason);
 
@@ -607,7 +609,7 @@ export async function loadLive(field, opts = {}) {
       latestSeqByField.get(field.id) !== seq ||
       latestPosByField.get(field.id) !== reqPos5 ||
       !hasValidCoords(field) ||
-      posKey5(field) !== reqPos5;
+      posKey5(field)+shapeKey(field) !== reqPos5;
 
     const flight = {
       seq,

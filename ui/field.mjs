@@ -1,3 +1,5 @@
+import {ledger} from './ledger.mjs';
+import {boundaryEditor} from './boundary.mjs';
 import { CROPS, SOILS, hoursText, systemFlowM3h } from '../engine/index.mjs';
 import { renderCottonWick, renderSoilBar } from './charts.mjs';
 import {
@@ -98,6 +100,7 @@ export function renderField(container, ctx) {
   const field = ctx.activeField;
   if (!field) {
     container.appendChild(renderEmptyField(ctx));
+    container.appendChild(el('button',{type:'button',className:'btn btn-block',text:'Uskunalar · Nasos',onClick:()=>ctx.navigate('pump')}));
     return;
   }
 
@@ -156,6 +159,9 @@ export function renderField(container, ctx) {
     )
   );
 
+  const place=renderPlace(ctx,field);if(place)wrap.appendChild(place);
+  if(!ctx.isDemo)wrap.appendChild(boundaryEditor(ctx,field));
+  const soilPanel=el('details',{className:'fold'},el('summary',{text:'Tuproq pasporti va gidromodul rayoni'}));
   // 2. Soil passport
   const soilInfo = model?.soil || null;
   const soilData = soilInfo?.data || null;
@@ -173,7 +179,7 @@ export function renderField(container, ctx) {
     ? TEXTURE_UZ[String(soilData.texture).toLowerCase()] || soilData.texture
     : null;
 
-  wrap.appendChild(
+  soilPanel.appendChild(
     el(
       'section',
       { className: 'sec' },
@@ -252,7 +258,7 @@ export function renderField(container, ctx) {
   const capState = gmr?.capillary || 'none';
   const knownGroundwater = Number.isFinite(field.gwDepthM);
 
-  wrap.appendChild(
+  soilPanel.appendChild(
     el(
       'section',
       { className: 'sec' },
@@ -280,7 +286,7 @@ export function renderField(container, ctx) {
           })
         )
       ),
-      renderPlace(ctx, field),
+
       season && Number.isFinite(season.m3PerHa)
         ? (() => {
             const normVal = Number.isFinite(season.normM3PerHa)
@@ -359,18 +365,20 @@ export function renderField(container, ctx) {
     el(
       'section',
       { className: 'sec' },
-      el('h2', { className: 'sec-title', text: 'Suv va shiftlar' }),
+      el('h2', { className: 'sec-title', text: 'Suv va navbatlar' }),
       el(
         'ul',
         { className: 'row-list' },
-        el('li', { className: 'row' }, el('span', { className: 'row-main', text: 'Suv manbai' }), el('span', { className: 'row-side', text: WATER_SOURCE_LABELS[field.waterSource || 'canal'] || 'Kanal / ariq' })),
-        el('li', { className: 'row' }, el('span', { className: 'row-main', text: 'Shiftlar' }), el('span', { className: 'row-side num', text: shiftsCount > 1 ? `${shiftsCount} ta shift` : 'Butun dala birga' })),
+        el('li', { className: 'row' }, el('span', { className: 'row-main', text: 'Suv manbai' }), el('span', { className: 'row-side', text: WATER_SOURCE_LABELS[field.waterSource] || 'Noma’lum' })),
+        el('li', { className: 'row' }, el('span', { className: 'row-main', text: 'Navbatlar' }), el('span', { className: 'row-side num', text: shiftsCount > 1 ? `${shiftsCount} ta navbat` : 'Butun dala birga' })),
         el('li', { className: 'row' }, el('span', { className: 'row-main', text: 'Boshlash soati' }), el('span', { className: 'row-side num', text: Number.isInteger(field.startHour) ? `${String(field.startHour).padStart(2, '0')}:00` : 'Avtomatik (eng salqin)' })),
         el('li', { className: 'row' }, el('span', { className: 'row-main', text: 'Suv sarfi' }), el('span', { className: 'row-side num', text: Number.isFinite(flow) && flow > 0 ? `${formatNum(flow, 1)} m³/soat` : 'Kiritilmagan' }))
       )
     )
   );
 
+  if(!ctx.isDemo)wrap.appendChild(ledger(ctx,field));
+  wrap.appendChild(soilPanel);
   // 5. Satellite greenness
   const sat = model?.sat || null;
   const vInfo = VIGOUR_INFO[sat?.vigour || 'unknown'] || VIGOUR_INFO.unknown;
@@ -379,7 +387,7 @@ export function renderField(container, ctx) {
       'section',
       { className: 'sec' },
       el('h2', { className: 'sec-title', text: 'Yo‘ldoshdan ko‘karish' }),
-      sat && sat.status === 'ok'
+      !ctx.isDemo && !field.satellite ? el('p',{className:'row-sub',text:'O‘chiq. «Dala chegarasi va yo‘ldosh» bo‘limida yoqing.'}) : sat && sat.status === 'ok'
         ? el(
             'div',
             { className: 'form-stack' },
@@ -387,7 +395,8 @@ export function renderField(container, ctx) {
               el('span', { className: `pill ${vInfo.cls}`, text: `Holat: ${vInfo.label}` }),
               sat.date ? el('span', { className: 'row-sub', text: formatDateUz(sat.date) }) : null
             ),
-            el('p', { className: 'row-sub', text: vInfo.desc }),
+                          el('p',{className:'row-sub',text:field.boundary?'Chizilgan kontur bo‘yicha':'Taxminiy kvadrat bo‘yicha'}),
+              el('p', { className: 'row-sub', text: vInfo.desc }),
             el(
               'details',
               { className: 'fold' },
@@ -471,6 +480,7 @@ export function renderField(container, ctx) {
       el(
         'div',
         { className: 'btn-stack' },
+        el('button',{type:'button',className:'btn btn-block',text:'Uskunalar · Nasos',onClick:()=>ctx.navigate('pump')}),
         el('button', { type: 'button', className: 'btn btn-block', text: 'Tarix, CSV va zaxira', onClick: () => ctx.navigate('history') }),
         el('button', { type: 'button', className: 'btn btn-block', text: 'Tez hisob (dalasiz)', onClick: () => ctx.navigate('quick') }),
         el('button', { type: 'button', className: 'btn btn-secondary btn-block', text: 'Qo‘llanma: qanday ishlatiladi?', onClick: () => ctx.navigate('guide') }),

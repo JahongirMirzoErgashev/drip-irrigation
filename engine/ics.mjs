@@ -117,22 +117,22 @@ export function buildIcs(params) {
     }
 
     const [y, mo, d] = item.date.split('-').map(Number);
-    const startMs = Date.UTC(y, mo - 1, d, hh, mm, 0) - TASHKENT_OFFSET_MS;
-    const durationHours = item.hours !== null && item.hours !== undefined && item.hours > 0 ? item.hours : 1;
-    const endMs = startMs + Math.round(durationHours * 3600 * 1000);
-
-    const m3Rounded = Math.round(item.m3);
+    const clock = item.time && TIME_RE.exec(item.time);
+    const startMs = Date.UTC(y, mo - 1, d, clock ? +clock[1] : hh, clock ? +clock[2] : mm, 0) - TASHKENT_OFFSET_MS;
+    const duration = item.hours > 0 ? (item.hours < 5/60 ? Math.max(1, Math.round(item.hours*3600)) : Math.round(item.hours*60)*60) : 0;
+    const endMs = startMs + duration * 1000;
+    const m3Rounded = Number(item.m3.toFixed(4));
     const durDesc =
       item.hours !== null && item.hours !== undefined ? hoursText(item.hours) : 'vaqt noma\u2018lum';
     const summary = `Sug\u2018orish: ${fieldName} (${m3Rounded} m\u00B3)`;
-    const description = `${fieldName}: ${item.m3.toFixed(1)} m\u00B3 (${durDesc})`;
+    const description = `${fieldName}: ${m3Rounded} m\u00B3 (${durDesc})`;
 
     lines.push(
       'BEGIN:VEVENT',
       `UID:tomchi-${fieldId}-${item.date}@tomchi`,
       `DTSTAMP:${dtstamp}`,
       `DTSTART:${formatUtcStamp(startMs)}`,
-      `DTEND:${formatUtcStamp(endMs)}`,
+      ...(duration ? [`DTEND:${formatUtcStamp(endMs)}`] : []),
       `SUMMARY:${escapeText(summary)}`,
       `DESCRIPTION:${escapeText(description)}`,
       'BEGIN:VALARM',

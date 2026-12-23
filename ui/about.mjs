@@ -1,3 +1,4 @@
+import {stationCheck} from './station.mjs';
 import { TERM_DICT, clear, el } from './dom.mjs';
 
 export function renderAbout(container, ctx) {
@@ -24,7 +25,7 @@ export function renderAbout(container, ctx) {
           ctx ? el('button', { type: 'button', className: 'btn', text: 'Dala', onClick: () => ctx.navigate('field') }) : null
         ),
         el('p', {
-          text: 'Drip Irrigation ildiz qatlamidagi suvni oddiy kirim-chiqim kabi hisoblaydi: har kuni bug‘langan suv ayiriladi, yomg‘ir, sizot suvidan ko‘tarilgan suv va siz yozgan sug‘orish qo‘shiladi.',
+          text: 'Tomchi ildiz qatlamidagi suvni oddiy kirim-chiqim kabi hisoblaydi: har kuni bug‘langan suv ayiriladi, yomg‘ir, sizot suvidan ko‘tarilgan suv va siz yozgan sug‘orish qo‘shiladi.',
         }),
         el('p', {
           className: 'field-hint',
@@ -59,7 +60,7 @@ export function renderAbout(container, ctx) {
         el('h2', { className: 'sec-title', text: 'Telefondan nima chiqadi?' }),
         el('ul', { className: 'row-list' },
           el('li', { className: 'row' }, el('span', { className: 'row-sub', text: 'Ob-havo (Open-Meteo) va tuproq (SoilGrids) so‘rovlariga faqat yaxlitlangan nuqta (taxminan 1 km) yuboriladi.' })),
-          el('li', { className: 'row' }, el('span', { className: 'row-sub', text: 'Yo‘ldosh xizmatiga (Microsoft Planetary Computer) dalaning joylashuvi va maydoni yuboriladi.' })),
+          el('li', { className: 'row' }, el('span', { className: 'row-sub', text: 'Xarita ochilganda OpenStreetMap ko‘rilgan hududni oladi. Yo‘ldosh tahlili yoqilsa, Microsoft Planetary Computer xizmatiga dala nuqtasi va kontur yoki taxminiy kvadrat yuboriladi.' })),
           el('li', { className: 'row' }, el('span', { className: 'row-sub', text: 'Nasos qutisi ulanganda dala ma’lumotlari va sug‘orish yozuvlari shu qutiga yuboriladi.' })),
           el('li', { className: 'row' }, el('span', { className: 'row-sub', text: 'Qutida Telegram sozlangan bo‘lsa, unga dala nomi, sug‘orish rejasi va suv hajmi yuboriladi.' })),
           el('li', { className: 'row' }, el('span', { className: 'row-sub', text: 'Ob-havo va xarita ma’lumotlari taxminiydir — daladagi namlikni vaqti-vaqti bilan qo‘lda tekshiring.' })),
@@ -67,6 +68,7 @@ export function renderAbout(container, ctx) {
           el('li', { className: 'row' }, el('span', { className: 'row-sub', text: 'Nasos elektr qismini ulash va issiqlik himoyasini qo‘yish — elektrik mutaxassis ishi. Nasos yonida qo‘lda o‘chirish tugmasi bo‘lishi shart.' }))
         )
       ),
+      ctx ? stationCheck(ctx) : null,
       ctx
         ? el('section', { className: 'sec' },
             el('h2', { className: 'sec-title', text: 'Namuna bilan sinash' }),

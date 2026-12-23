@@ -2055,3 +2055,33 @@ body.has-running-bar :is(input, select, textarea, button, summary, [id]) {
 
 .gauge-reading { display: inline-flex; align-items: center; gap: 8px; }
 .status-dot:is(.is-warn, .is-bad) { border-radius: 3px; }
+
+/* Dala hisobi, oflayn holat va katta ekran rejasi */
+.ready-status { font-size: 11px; line-height: 1.2; color: var(--accent-dark); font-weight: 650 }
+.nav-btn[hidden], .plot-map[hidden], .wide-plan { display:none }
+.sec-decision .field-group > label {color:var(--hero-ink)}
+.plot-map {height:330px;isolation:isolate;border-radius:16px;overflow:hidden;z-index:0}
+.plot-map .leaflet-control-attribution {font-size:11px;color:#18352d}
+.plot-map .leaflet-control-attribution a {color:#00574b}
+.plot-map img {max-width:none}
+#polygon-coords {width:100%;padding:12px;border-radius:12px;resize:vertical}
+.day-side {display:grid;gap:var(--space);min-width:0;align-content:start}
+.day-side:not(:has(.sec:not(.wide-plan))) {display:none}
+@media(min-width:980px){
+ .app-main:has(.today-layout .day-side) {width:min(1100px,95vw)}
+ .today-layout:has(.day-side){display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);align-items:start}
+ .today-layout > * {grid-column:1;min-width:0}
+ .today-layout .day-side {display:grid;grid-column:2;grid-row:1 / span 4;position:sticky;top:108px;max-height:calc(100dvh - 210px);overflow:auto}
+ .day-side .wide-plan {display:flex}
+}
+.fold pre {white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px}
+@media(max-width:600px){
+ .today-layout .sec-decision {gap:9px;padding:15px}
+ .today-layout .sec-decision h1 {font-size:clamp(25px,7vw,30px)}
+ .today-layout .decision-measure .kv-num {font-size:clamp(19px,5vw,23px)}
+ .today-layout .decision-measure {padding-block:9px}
+ .today-layout .gauge-block {gap:7px}
+ .today-layout .sec-decision .row-sub {font-size:15px}
+ .header-identity .ready-status {overflow-wrap:anywhere}
+ .today-layout .decision-updated {padding-top:6px}
+}

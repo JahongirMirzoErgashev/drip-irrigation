@@ -623,6 +623,7 @@ function renderWhatNowSection(dueItems, field, today, ctx) {
           { className: 'cp-list' },
           tasksOnly.map((task) => renderTaskItem(task, field, today, ctx)),
           fertDue.map((fItem) => {
+            if (fItem.waterNote) return el('li',{className:'cp-list-item'},el('strong',{text:fItem.titleUz}),el('p',{className:'note is-warn',text:fItem.waterNote}),el('button',{className:'btn',text:'Suv rejasini ko‘rish',onClick:()=>ctx.navigate('forecast')}));
             const products = Array.isArray(fItem.products) ? fItem.products : [];
             const portionsText = formatPortionsText(fItem, products, field?.areaHa);
             const methodText = itemMethodSummary(fItem, products);
@@ -1270,7 +1271,7 @@ export function renderCrop(container, ctx) {
 
   // 3. Fertilizer for this field in kg
   const fertSec = renderFertilizerSection(fert, field, today, dueIds);
-  if (fertSec) view.appendChild(fertSec);
+  if (fertSec) view.appendChild(el('details',{className:'fold'},el('summary',{text:'Mavsumiy o‘g‘it rejasi'}),fertSec));
 
   // 4. Next dates + .ics calendar export
   view.appendChild(renderNextDatesSection(milestones, tasks, field, today, ctx, dueIds));
@@ -1282,7 +1283,7 @@ export function renderCrop(container, ctx) {
   }
 
   // 6. Sowing time (next season + other crops)
-  view.appendChild(renderSowingSection(crop, sowing, model, isStandingInField));
+  view.appendChild(el('details',{className:'fold'},el('summary',{text:'Ekish va tuproq harorati'}),renderSowingSection(crop, sowing, model, isStandingInField)));
 
   // 7. Folded: full season + past work
   const fullFold = renderFullSeasonFold(mField, crop);

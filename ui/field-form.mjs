@@ -327,7 +327,7 @@ export function renderFieldForm(container, ctx, options = {}) {
   });
 
   // --- 4. Water source, shifts, startHour, maxHours, waterDays ---
-  let waterSource = editingField?.waterSource || 'canal';
+  let waterSource = editingField?.waterSource || null;
   const wsButtons = WATER_SOURCE_OPTIONS.map((o) =>
     el('button', {
       type: 'button',
@@ -354,7 +354,7 @@ export function renderFieldForm(container, ctx, options = {}) {
     value: String(savedShifts.length || 2),
   });
   const shiftCountRow = el('div', { className: 'field-group' },
-    el('label', { for: 'f-shift-n', text: 'Shiftlar soni (2–24 ta)' }), shiftCountInput
+    el('label', { for: 'f-shift-n', text: 'Navbatlar soni (2–24 ta)' }), shiftCountInput
   );
 
   function readShiftCount() {
@@ -364,7 +364,7 @@ export function renderFieldForm(container, ctx, options = {}) {
 
   const shiftModeButtons = [
     { id: 'none', label: 'Butun dala' },
-    { id: 'equal', label: 'Teng shift' },
+    { id: 'equal', label: 'Teng navbat' },
     { id: 'custom', label: 'O‘z maydoni' },
   ].map((option) =>
     el('button', {
@@ -405,7 +405,7 @@ export function renderFieldForm(container, ctx, options = {}) {
       const id = `s${index}`;
       customShifts.push({
         id: customShifts.some((shift) => shift.id === id) ? makeId('shift') : id,
-        name: `${index}-shift`,
+        name: `${index}-navbat`,
         areaHa: '',
       });
     }
@@ -526,7 +526,7 @@ export function renderFieldForm(container, ctx, options = {}) {
   const suggestBtn = el('button', {
     type: 'button',
     className: 'btn btn-secondary',
-    text: 'Kerakli shiftlar sonini hisoblash',
+    text: 'Kerakli navbatlar sonini hisoblash',
     onClick: () => {
       const areaHa = getAreaHa();
       const pumpFlow = parseDecimal(meterInput.value);
@@ -539,7 +539,7 @@ export function renderFieldForm(container, ctx, options = {}) {
         const sug = suggestShifts({ areaHa, emitter, pumpFlowM3h: pumpFlow });
         ctx.showBanner(shiftSuggestionText(sug), sug.feasible ? 'ok' : 'info');
       } catch {
-        ctx.showBanner('Shift sonini hisoblab bo‘lmadi.', 'error');
+        ctx.showBanner('Navbat sonini hisoblab bo‘lmadi.', 'error');
       }
     },
   });
@@ -624,7 +624,7 @@ export function renderFieldForm(container, ctx, options = {}) {
   renderBucketRows();
 
   const meterPane = el('div', { className: 'field-group' },
-    el('label', { for: 'f-flow-meter', text: 'Umumiy suv sarfi (bitta shift)' }),
+    el('label', { for: 'f-flow-meter', text: 'Umumiy suv sarfi (bitta navbat)' }),
     el('div', { className: 'input-with-unit' }, meterInput, el('span', { className: 'unit-tag', text: 'm³/soat' }))
   );
   const emitterPane = el('div', { className: 'form-stack' },
@@ -793,10 +793,10 @@ export function renderFieldForm(container, ctx, options = {}) {
   );
 
   const secWater = el('details', { className: 'fold', id: 'field-water', open: focus === 'field-water' },
-    el('summary', { text: 'Suv manbai va shiftlar' }),
+    el('summary', { text: 'Suv manbai va navbatlar' }),
     el('div', { className: 'fold-body' },
       el('div', { className: 'field-group' }, el('span', { className: 'group-title', text: 'Suv manbai' }), el('div', { className: 'choice-grid cols-3' }, wsButtons)),
-      el('div', { className: 'field-group' }, el('span', { className: 'group-title', text: 'Shiftlar' }), el('div', { className: 'choice-grid cols-3' }, shiftModeButtons), shiftCountRow, shiftsSlot),
+      el('div', { className: 'field-group' }, el('span', { className: 'group-title', text: 'Navbatlar' }), el('div', { className: 'choice-grid cols-3' }, shiftModeButtons), shiftCountRow, shiftsSlot),
       el('div', { className: 'field-group' }, el('label', { for: 'f-start-hour', text: 'Boshlash soati' }), startHourSelect),
       el('div', { className: 'field-group' },
         el('label', { for: 'f-maxh', text: 'Bir kunda eng ko‘p soat' }),
@@ -933,7 +933,7 @@ export function renderFieldForm(container, ctx, options = {}) {
         let shifts = null;
         if (shiftsMode !== 'none') {
           const count = readShiftCount();
-          if (count === null) return showErr('Shiftlar sonini 2 tadan 24 tagacha kiriting.', secWater);
+          if (count === null) return showErr('Navbatlar sonini 2 tadan 24 tagacha kiriting.', secWater);
           if (shiftsMode === 'equal') {
             shifts = makeShifts(areaHa, count);
           } else {
@@ -941,12 +941,12 @@ export function renderFieldForm(container, ctx, options = {}) {
             for (const [index, shift] of customShifts.slice(0, count).entries()) {
               const area = parseDecimal(shift.areaHa);
               if (!(area > 0)) return showErr(`${index + 1}-shift maydonini to‘g‘ri kiriting.`, secWater);
-              shifts.push({ id: shift.id, name: shift.name.trim() || `${index + 1}-shift`, areaHa: area });
+              shifts.push({ id: shift.id, name: shift.name.trim() || `${index + 1}-navbat`, areaHa: area });
             }
           }
           const total = shifts.reduce((sum, shift) => sum + shift.areaHa, 0);
           if (shifts.length !== count || Math.abs(total - areaHa) > areaHa * 0.02) {
-            return showErr(`Shiftlar maydonining yig‘indisi dala maydoniga teng bo‘lishi kerak: shiftlar ${formatNum(total, 3)} ga, dala ${formatNum(areaHa, 3)} ga.`, secWater);
+            return showErr(`Navbatlar maydonining yig‘indisi dala maydoniga teng bo‘lishi kerak: navbatlar ${formatNum(total, 3)} ga, dala ${formatNum(areaHa, 3)} ga.`, secWater);
           }
         }
 
@@ -1003,6 +1003,7 @@ export function renderFieldForm(container, ctx, options = {}) {
         }
 
         // stageDays is never stored (computed by ui/model.mjs)
+        if (isEdit && positionMoved && editingField.boundary && !window.confirm('Joy o‘zgarsa, eski kontur olib tashlanadi va yo‘ldosh tahlili o‘chadi. Davom etasizmi?')) return;
         const saved = {
           id: isEdit ? editingField.id : makeId('field'),
           name,

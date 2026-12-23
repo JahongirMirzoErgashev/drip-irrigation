@@ -174,7 +174,7 @@ export function compensate(params) {
 }
 
 /**
- * Format hours into Uzbek duration string rounded to nearest 5 minutes.
+ * Format hours into Uzbek duration string to the minute, with seconds for brief runs.
  * Never outputs "60 daqiqa".
  * @param {number} h
  * @returns {string}
@@ -183,7 +183,11 @@ export function hoursText(h) {
   if (typeof h !== 'number' || !Number.isFinite(h) || h < 0) {
     throw new RangeError('hours must be a finite number >= 0');
   }
-  const totalMinutes = Math.round((h * 60) / 5) * 5;
+  if (h > 0 && h < 5/60) {
+    const seconds = Math.max(1, Math.round(h*3600));
+    return [seconds >= 60 && Math.floor(seconds/60)+' daqiqa', seconds%60 && seconds%60+' soniya'].filter(Boolean).join(' ');
+  }
+  const totalMinutes = Math.round(h * 60);
   if (totalMinutes === 0) {
     return '0 daqiqa';
   }

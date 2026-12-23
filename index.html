@@ -3,16 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.open-meteo.com https://archive-api.open-meteo.com https://rest.isric.org https://planetarycomputer.microsoft.com; img-src 'self' data:; style-src 'self' 'unsafe-inline'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.open-meteo.com https://archive-api.open-meteo.com https://rest.isric.org https://planetarycomputer.microsoft.com; img-src 'self' data: https://tile.openstreetmap.org; style-src 'self' 'unsafe-inline'">
   <meta name="theme-color" content="#f4f4ea" id="theme-color">
   <script src="./look-boot.js"></script>
   <meta name="description" content="O‘zbekiston fermerlari uchun tomchilatib sug‘orish vaqti va me’yorini hisoblaydigan oddiy, oflayn ilova.">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="Drip Irrigation">
-  <title>Drip Irrigation — tomchilatib sug‘orish</title>
+  <meta name="apple-mobile-web-app-title" content="Tomchi">
+  <title>Tomchi — tomchilatib sug‘orish</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="./icon.svg">
   <link rel="apple-touch-icon" href="./icon-180.png">
+  <link rel="stylesheet" href="./ui/vendor/leaflet.css">
   <link rel="stylesheet" href="./styles.css">
   <link rel="stylesheet" href="./ui/crop-pump.css">
 </head>
@@ -21,12 +22,13 @@
 
   <header class="app-header">
     <div class="header-inner">
-      <button type="button" class="brand-btn" id="btn-brand" aria-label="Drip Irrigation — bosh sahifa">
+      <button type="button" class="brand-btn" id="btn-brand" aria-label="Tomchi — bosh sahifa">
         <img class="brand-icon" src="./icon.svg" width="48" height="48" alt="">
       </button>
 
       <div class="header-identity">
-        <span class="brand-name">Drip Irrigation</span>
+        <span class="brand-name">Tomchi</span>
+        <span class="ready-status" id="offline-ready" role="status">Oflayn holat tekshirilmoqda</span>
         <div id="header-field-slot" class="header-field-slot"></div>
       </div>
 
@@ -64,7 +66,7 @@
         <line x1="9" y1="22" x2="8" y2="20"></line>
         <line x1="15" y1="22" x2="14" y2="20"></line>
       </svg>
-      <span>Prognoz</span>
+      <span>Reja</span>
     </button>
     <button type="button" class="nav-btn" data-route="crop" aria-current="false">
       <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -74,7 +76,11 @@
       </svg>
       <span>Ekin</span>
     </button>
-    <button type="button" class="nav-btn" data-route="pump" aria-current="false">
+    <button type="button" class="nav-btn" data-route="history" aria-current="false">
+      <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v6l3 2"/></svg>
+      <span>Tarix</span>
+    </button>
+    <button type="button" class="nav-btn" hidden data-route="pump" aria-current="false">
       <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <circle cx="12" cy="12" r="5"></circle>
         <path d="M3 12h4"></path>
@@ -107,7 +113,7 @@
         <label class="choice-item look-option">
           <input type="radio" name="look" value="glass">
           <span class="look-preview preview-glass" aria-hidden="true"></span>
-          <span class="choice-body"><span class="choice-title">Liquid Glass</span><span class="choice-desc">Shaffof, zamonaviy ko‘rinish.</span></span>
+          <span class="choice-body"><span class="choice-title">Shaffof</span><span class="choice-desc">Shaffof, zamonaviy ko‘rinish.</span></span>
         </label>
       </fieldset>
       <button class="btn btn-primary btn-block" type="submit">Yopish</button>
@@ -116,7 +122,7 @@
 
   <noscript>
     <div class="noscript-box">
-      <p>Drip Irrigation ilovasi ishlashi uchun brauzerda JavaScript yoqilgan bo‘lishi kerak.</p>
+      <p>Tomchi ilovasi ishlashi uchun brauzerda JavaScript yoqilgan bo‘lishi kerak.</p>
     </div>
   </noscript>
 

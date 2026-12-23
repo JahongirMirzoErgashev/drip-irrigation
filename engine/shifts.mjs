@@ -30,7 +30,7 @@ export function makeShifts(areaHa, n) {
     sum += part;
     out.push({
       id: `s${i + 1}`,
-      name: `${i + 1}-shift`,
+      name: `${i + 1}-navbat`,
       areaHa: part,
     });
   }
