@@ -678,7 +678,7 @@ export function parseAndValidateBackup(jsonText, regions) {
     return { ok: false, error: 'Zaxira fayli tuzilmasi noto‘g‘ri.' };
   }
   if (parsed.app !== 'tomchi' || (parsed.version !== 1 && parsed.version !== 2)) {
-    return { ok: false, error: 'Bu fayl Tomchi ilovasining zaxira nusxasi emas.' };
+    return { ok: false, error: 'Bu fayl Drip Irrigation ilovasining zaxira nusxasi emas.' };
   }
   if (!Array.isArray(parsed.fields) || !Array.isArray(parsed.events)) {
     return { ok: false, error: 'Faylda dalalar yoki yozuvlar ro‘yxati topilmadi.' };

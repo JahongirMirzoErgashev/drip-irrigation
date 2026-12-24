@@ -475,7 +475,7 @@ function renderEmptyState(ctx) {
       el('h1', { className: 'big', text: 'Xush kelibsiz!' }),
       el('p', {
         className: 'sec-lead',
-        text: 'Tomchi qachon, necha litr va necha soat sug‘orishni oddiy tilda aytadi. Boshlash uchun dalangizni qo‘shing yoki namunani ko‘ring.',
+        text: 'Drip Irrigation qachon, necha litr va necha soat sug‘orishni oddiy tilda aytadi. Boshlash uchun dalangizni qo‘shing yoki namunani ko‘ring.',
       }),
       el(
         'div',
@@ -923,7 +923,7 @@ function renderReminderPanel(ctx, field, rec, onClose) {
                 if (perm === 'default') perm = await Notification.requestPermission();
                 if (perm === 'granted') {
                   const first = items[0];
-                  new Notification(`Tomchi: ${field.name}`, {
+                  new Notification(`Drip Irrigation: ${field.name}`, {
                     body: `${formatDateUz(first.date)} — ${formatM3(first.m3, 1)}${Number.isFinite(first.hours) ? `, ${hoursText(first.hours)}` : ''}`,
                   });
                   notifMsg.textContent = 'Bildirishnoma yuborildi (faqat ilova ochiq paytda ishlaydi).';
