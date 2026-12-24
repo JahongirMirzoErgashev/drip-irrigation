@@ -414,7 +414,7 @@ export function buildModel({ field, region, live = null, events = [], today, now
       ...day, rain: rain.get(day.date), rainProb: null,
       source: day.source === 'forecast' && day.date < today ? 'model' : day.source,
     } : day) : weather;
-    const inputs = { field: {...getEngineField(),seasonEnd:seasonEnd(field)}, weather: measured, events, today, region: region || getRegionId() };
+    const inputs = { forecastHours:model.hours ?? [], field: getEngineField(), weather: measured, events, today, region: region || getRegionId() };
     memo.set('_waterInputs', inputs);
     return inputs;
   }
@@ -451,6 +451,7 @@ export function buildModel({ field, region, live = null, events = [], today, now
     if (prepared && Array.isArray(prepared.stageDays)) {
       out.stageDays = prepared.stageDays;
     }
+    out.seasonEnd = seasonEnd(field);
     return out;
   }
 
@@ -665,7 +666,7 @@ export function buildModel({ field, region, live = null, events = [], today, now
       return lazy('request', () => {
         const stage = model.field?.stage;
         if (!stage || stage === 'before' || stage === 'after') return null;
-        const request = waterRequest(waterInputs());
+        const request = waterRequest({...waterInputs(),includeDaily:true});
         return request?.m3 > 0 ? request : null;
       });
     },
@@ -905,7 +906,7 @@ export function buildModel({ field, region, live = null, events = [], today, now
 
     get sat() {
       return lazy('sat', () => {
-        const liveSat = live?.sat || null;
+        const liveSat = field && today > seasonEnd(field) ? null : live?.sat || null;
         const status = liveSat?.status ?? 'none';
         const d = liveSat?.data ?? null;
         const date = d?.date ?? null;
@@ -925,6 +926,7 @@ export function buildModel({ field, region, live = null, events = [], today, now
 
         return {
           status,
+          ...(liveSat?.lastClear ? {lastClear:liveSat.lastClear} : {}),
           date,
           ndvi,
           ndmi,

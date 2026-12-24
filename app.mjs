@@ -1,5 +1,5 @@
 import {shapeKey} from './ui/boundary.mjs';
-import {fieldQueue,newSeason,correctSeason,sameReading} from './ui/ledger.mjs';
+import {fieldQueue,newSeason,correctSeason,readingsOverlap,seasonEnd} from './ui/ledger.mjs';
 import { diffDays } from './engine/index.mjs';
 import { initLookControls } from './ui/look.mjs';
 import {
@@ -17,6 +17,7 @@ import {
   engineEvents,
   isDatasetStorageKey,
   loadDataset,
+  buildBackupPayload,
   mergeDeletedIds,
   saveActiveFieldId,
   saveDataset,
@@ -183,7 +184,7 @@ setStorageErrorHandler((msg) => showBanner(msg, 'error'));
 
 function stripComputed(field) {
   if (!field || typeof field !== 'object') return field;
-  const { stageDays: _omit, ...rest } = field;
+  const { stageDays: _omit, seasonEnd: _end, ...rest } = field;
   return rest;
 }
 
@@ -261,7 +262,7 @@ function applyDataset(dataset) {
   for (const field of state.fields) {
     const next = dataset.fields.find((f) => f.id === field.id);
     const moved = !next || next.lat !== field.lat || next.lon !== field.lon || shapeKey(next)!==shapeKey(field);
-    if (moved || next.areaHa !== field.areaHa || next.cropId !== field.cropId ||
+    if (moved || seasonEnd(next) !== seasonEnd(field) || next.areaHa !== field.areaHa || next.cropId !== field.cropId ||
         next.startDate !== field.startDate) state.liveByField.delete(field.id);
     if (moved) dropLive(field.id);
   }
@@ -273,9 +274,14 @@ function applyDataset(dataset) {
   }
 }
 
-function changeDataset(change) {
+function changeDataset(change, baseline) {
   const data = readDataset();
-  if (!data || !change(data) || !saveDataset(data)) return false;
+  if (!data || !change(data)) return false;
+  if (baseline && JSON.stringify(readDataset()) !== baseline) {
+    showBanner('Orada yangi yozuv qo‘shildi. Qayta tekshiring.', 'error');
+    return false;
+  }
+  if (!saveDataset(data)) return false;
   applyDataset(data);
   return true;
 }
@@ -440,7 +446,8 @@ function fieldMatchesLiveInput(field) {
   const current = state.fields.find((f) => f.id === field.id);
   return Boolean(current && current.lat === field.lat && current.lon === field.lon &&
     current.areaHa === field.areaHa && current.startDate === field.startDate &&
-    current.cropId === field.cropId && shapeKey(current)===shapeKey(field));
+    current.cropId === field.cropId && current.satellite === field.satellite &&
+    seasonEnd(current) === seasonEnd(field) && shapeKey(current)===shapeKey(field));
 }
 
 function buildSyncPayload() {
@@ -461,7 +468,9 @@ function buildSyncPayload() {
   });
   const fieldIds = new Set(preparedFields.map((field) => field.id));
   const payload = {
-    fields: preparedFields.map(({book,boundary,satellite,...rest})=>rest),
+    fields: preparedFields.map(({book,boundary,satellite,pendingSeason,...rest},i)=>({
+      ...rest, seasonEnd:seasonEnd(state.fields[i])
+    })),
     events: engineEvents(state.events).filter((event) => fieldIds.has(event.fieldId)),
     deletedFieldIds: state.deleted.fields,
     deletedEventIds: state.deleted.events,
@@ -481,7 +490,17 @@ function mergeSyncReply(data, reply) {
   for (const field of reply.fields) {
     if (typeof field?.id !== 'string' || !field.id || deletedFields.has(field.id)) continue;
     const local = fields.get(field.id);
-    if (!local || fieldRevision(field) > fieldRevision(local)) fields.set(field.id, {...local,...stripComputed(field),...(local&&(local.lat!==field.lat||local.lon!==field.lon)?{boundary:null,satellite:false}:{})});
+    if (!local || fieldRevision(field) > fieldRevision(local)) {
+      const merged = {...local,...stripComputed(field)};
+      if (isValidIsoDate(field.seasonEnd) && field.seasonEnd >= field.startDate) {
+        const book = merged.book ?? {seasons:[],orders:[],supplier:'',point:'',pump:''};
+        const current = book.seasons.find(s=>s.start===field.startDate);
+        merged.book = {...book,seasons:[...book.seasons.filter(s=>s!==current),{...current,start:field.startDate,end:field.seasonEnd}]};
+      }
+      if (merged.pendingSeason?.startDate <= merged.startDate) delete merged.pendingSeason;
+      if (local && (local.lat!==field.lat||local.lon!==field.lon)) Object.assign(merged,{boundary:null,satellite:false});
+      fields.set(field.id, merged);
+    }
   }
   const events = new Map(data.events
     .filter((event) => fields.has(event.fieldId) && !deletedEvents.has(event.id))
@@ -730,7 +749,15 @@ function saveField(rawField, isNew, initialEvent = null, mode='correct',original
     }
     if(!isNew && staleEdit(previous,original))return false;
     const moved=previous&&(previous.lat!==rawField.lat||previous.lon!==rawField.lon);
-    const seasonChange={};
+    if (previous && mode === 'new' && rawField.startDate > todayTashkent()) {
+      data.fields[index] = stampField({...previous, pendingSeason:rawField}, previous);
+      return true;
+    }
+    if (previous?.pendingSeason && rawField.startDate >= previous.pendingSeason.startDate && mode !== 'new') {
+      showBanner('Avval kelgusi mavsumni tekshiring.', 'error');
+      return false;
+    }
+    const seasonChange=mode === 'new' ? {pendingSeason:null} : {};
     if(previous && previous.startDate!==rawField.startDate){
       seasonChange.book=mode==='new'?newSeason(previous,rawField.startDate):correctSeason(previous,rawField.startDate);
       if(!seasonChange.book){
@@ -753,9 +780,30 @@ function saveField(rawField, isNew, initialEvent = null, mode='correct',original
   saveActiveFieldId(rawField.id);
   rebuildModel();
   scheduleSync();
-  showBanner(isNew ? 'Yangi dala qo‘shildi.' : 'Dala saqlandi.', 'ok');
+  showBanner(mode === 'new' && rawField.startDate > todayTashkent()
+    ? 'Kelgusi mavsum saqlandi. '+rawField.startDate+' kuni ilova ochilganda boshlanadi.'
+    : isNew ? 'Yangi dala qo‘shildi.' : 'Dala saqlandi.', 'ok');
   navigate('today');
   return true;
+}
+
+function activateDueSeasons() {
+  const today = todayTashkent();
+  const due = field => field.pendingSeason && field.pendingSeason.startDate <= today;
+  if (!state.fields.some(due)) return;
+  if (changeDataset(data => {
+    for (const [i, previous] of data.fields.entries()) {
+      if (!due(previous)) continue;
+      const next = previous.pendingSeason;
+      const moved = previous.lat !== next.lat || previous.lon !== next.lon;
+      const field = stampField({...previous,...next,id:previous.id,
+        book:newSeason(previous,next.startDate),pendingSeason:null,
+        ...(moved ? {boundary:null,satellite:false} : {})},previous);
+      data.fields[i] = field;
+      addAnchor(data,field);
+    }
+    return true;
+  })) scheduleSync({force:true});
 }
 
 function patchField(id, props, original) {
@@ -799,9 +847,9 @@ function addEvent(eventPayload) {
   }
   const entry = { ...eventPayload, id: eventPayload.id || makeId('ev') };
   function duplicate(events) {
-    const prior=events.find(e=>sameReading(e,entry));
+    const prior=events.find(e=>readingsOverlap(e,entry));
     if(!prior)return false;
-    showBanner('Bu ko‘rsatkichlar avval saqlangan · '+prior.date+' · '+prior.meterBefore+' → '+prior.meterAfter+' m³. Tarixni tekshiring.', 'error');
+    showBanner('Hisoblagich oralig‘i avvalgi yozuv bilan kesishadi · '+prior.date+' · '+prior.meterBefore+' → '+prior.meterAfter+' m³. Tarixni tekshiring.', 'error');
     return true;
   }
   if (state.isDemo) {
@@ -848,8 +896,18 @@ function deleteEvent(eventId) {
   return true;
 }
 
-function restoreBackup(fields, events) {
+function restoreBackup(fields, events, baseline) {
   if (!changeDataset((data) => {
+    if (JSON.stringify(data) !== baseline) {
+      showBanner('Boshqa oynada o‘zgarish bor. Zaxirani saqlab bo‘lmadi. Yangi yozuvlarni tekshiring.', 'error');
+      return false;
+    }
+    try {
+      localStorage.setItem('tomchi.beforeRestore', JSON.stringify(buildBackupPayload(data)));
+    } catch {
+      showBanner('Qaytish nusxasini saqlab bo‘lmadi. Tiklash bekor qilindi.', 'error');
+      return false;
+    }
     const fieldIds = new Map(fields.map((field) => [
       field.id, data.deleted.fields.includes(field.id) ? makeId('f') : field.id,
     ]));
@@ -876,8 +934,9 @@ function restoreBackup(fields, events) {
     data.events = nextEvents;
     for (const field of data.fields) addAnchor(data, field);
     return true;
-  })) return false;
+  }, baseline)) return false;
 
+  activateDueSeasons();
   state.activeFieldId = state.fields[0]?.id ?? null;
   saveActiveFieldId(state.activeFieldId);
   rebuildModel();
@@ -957,6 +1016,7 @@ function buildCtx() {
     addEvent,
     deleteEvent,
     restoreBackup,
+    backupBaseline: () => JSON.stringify(readDataset()),
     refresh,
     enterDemo,
     exitDemo,
@@ -1117,6 +1177,7 @@ async function checkFreshnessAndRefresh() {
   const nowToday = todayTashkent();
   if (nowToday !== state.lastToday) {
     state.lastToday = nowToday;
+    activateDueSeasons();
     rebuildModel();
     if (!state.keepOpen) render();
     else state.renderPending = true;
@@ -1212,6 +1273,7 @@ async function init() {
 
   const dataset = readDataset();
   if (dataset) applyDataset(dataset);
+  activateDueSeasons();
   state.lastToday = todayTashkent();
 
   const savedActive = loadActiveFieldId();

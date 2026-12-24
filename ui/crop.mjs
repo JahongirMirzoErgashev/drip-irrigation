@@ -829,7 +829,7 @@ function renderFertilizerSection(fert, field, today, dueIds) {
 
 function renderNextDatesSection(milestones, tasks, field, today, ctx, dueIds) {
   const comingTasks = (Array.isArray(tasks) ? tasks : []).filter(
-    (t) => t && t.status !== 'past' && t.status !== 'due' && !dueIds?.has(t.id) && isValidIsoDate(t.date)
+    (t) => t && t.status !== 'past' && t.status !== 'due' && !dueIds?.has(t.id) && isValidIsoDate(t.date) && t.date >= today
   );
   const nextMilestone = Array.isArray(milestones)
     ? milestones.find((m) => m && isValidIsoDate(m.from) && m.from >= today)
@@ -882,10 +882,11 @@ function renderNextDatesSection(milestones, tasks, field, today, ctx, dueIds) {
     el('button', {
       type: 'button',
       className: 'btn btn-secondary btn-block',
-      disabled: comingTasks.length === 0,
+      disabled: Boolean(ctx.isDemo) || comingTasks.length === 0,
       text: 'Ishlarni telefon kalendariga saqlash (.ics)',
       onClick: () => {
         try {
+          if (ctx.isDemo) return;
           const ics = buildTasksIcs({
             fieldId: field.id,
             fieldName: field.name,

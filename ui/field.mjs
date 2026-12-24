@@ -419,6 +419,7 @@ export function renderField(container, ctx) {
                 : sat?.status==='loading' ? 'Yo‘ldosh tasviri tekshirilmoqda.'
                 : 'Tahlil uchun yaroqli yo‘ldosh tasviri topilmadi.',
           }),
+      sat?.lastClear ? el('p',{className:'row-sub',text:'Oxirgi tiniq tasvir sanasi · '+sat.lastClear}) : null,
       el('p', { className: 'row-sub', text: 'Bu faqat belgi — suv me’yorini o‘zgartirmaydi.' })
     )
   );

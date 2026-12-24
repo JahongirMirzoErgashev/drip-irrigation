@@ -535,7 +535,17 @@ function renderIrrigatePanel(ctx, field, rec, today, onClose) {
   const after=el('input',{id:'meter-after',inputmode:'decimal'});
   const reason=el('input',{id:'water-reason',maxlength:160,placeholder:'Masalan, suv erta to‘xtadi'});
   const plan=el('input',{id:'water-plan',inputmode:'decimal',value:todayShare?formatNum(todayShare.m3,4):''});
-  dateInput.addEventListener('change',()=>{plan.value=dateInput.value===today&&todayShare?formatNum(todayShare.m3,4):'';});
+  const filled = new Set();
+  function changeLogDate() {
+    plan.value = dateInput.value === today && todayShare ? formatNum(todayShare.m3,4) : '';
+    for (const key of filled) amounts[key] = '';
+    if (filled.has(mode)) amountInput.value = '';
+    filled.clear();
+    updatePlanHint();
+  }
+  dateInput.addEventListener('input',changeLogDate);
+  dateInput.addEventListener('change',changeLogDate);
+  const meterId = el('input',{id:'meter-id',maxlength:60,placeholder:'Masalan, A yoki A-2'});
   const meterOut=el('p',{className:'field-hint','aria-live':'polite'});
   const amountInput = el('input', {
     id: 'log-irr-amount',
@@ -551,6 +561,8 @@ function renderIrrigatePanel(ctx, field, rec, today, onClose) {
   });
   const errorBox = el('p', { className: 'field-error', hidden: true });
   const meterPanel=el('details',{className:'fold'},el('summary',{text:'Hisoblagich orqali yozish'}),el('div',{className:'fold-body form-stack'},
+    el('label',{for:'meter-id',text:'Hisoblagich nomi (ixtiyoriy)'}), meterId,
+    el('p',{className:'field-hint',text:'Boshqa hisoblagich yoki nolga qaytarilgan qurilma uchun alohida nom kiriting.'}),
     el('label',{for:'meter-before',text:'Oldingi ko‘rsatkich, m³'}),before,el('label',{for:'meter-after',text:'Keyingi ko‘rsatkich, m³'}),after,meterOut));
   for(const node of [before,after])node.addEventListener('input',()=>{
     const active=Boolean(before.value||after.value);
@@ -559,12 +571,15 @@ function renderIrrigatePanel(ctx, field, rec, today, onClose) {
     meterOut.textContent=!active?'':m>0?'Hisoblagich bo‘yicha '+formatM3(m)+' yoziladi.':'Ikkala ko‘rsatkichni tekshiring.';
   });
   const amounts = { hours: '', m3: '' };
+  amountInput.addEventListener('input', () => filled.delete(mode));
   const planHint = el('p', { className: 'field-hint' });
   const usePlan = el('button', {
     type: 'button',
     className: 'btn btn-secondary',
     text: 'Rejadagini yozish',
     onClick: () => {
+      if (dateInput.value !== today || amountInput.disabled) return;
+      filled.add(mode);
       amountInput.value = String(mode === 'hours' ? prefillHours : prefillM3).replace('.', ',');
       amountInput.focus();
     },
@@ -573,7 +588,8 @@ function renderIrrigatePanel(ctx, field, rec, today, onClose) {
 
   function updatePlanHint() {
     const planned = mode === 'hours' ? prefillHours : prefillM3;
-    planRow.hidden = planned === null;
+    planRow.hidden = planned === null || dateInput.value !== today;
+    usePlan.disabled = planRow.hidden;
     if (planned !== null) {
       const display = formatNum(planned, mode === 'hours' ? 2 : 1);
       planHint.textContent = `Rejada: ${display === '0' ? String(planned).replace('.', ',') : display} ${unitLabel.textContent}`;
@@ -660,7 +676,7 @@ function renderIrrigatePanel(ctx, field, rec, today, onClose) {
         } else {
           payload = { fieldId: field.id, date, type: 'irrigation', m3: val };
         }
-        if(measured)Object.assign(payload,{meterBefore:start,meterAfter:end});
+        if(measured)Object.assign(payload,{meterBefore:start,meterAfter:end,...(meterId.value.trim()?{meterId:meterId.value.trim()}:{})});
         if(planned!==null)payload.planM3=planned;
         if(reason.value.trim())payload.reason=reason.value.trim();
         if (!ctx.addEvent(payload)) return;
@@ -889,11 +905,15 @@ function renderReminderPanel(ctx, field, rec, onClose) {
       el('button', {
         type: 'button',
         className: 'btn btn-primary btn-block',
-        disabled: items.length === 0,
+        disabled: ctx.isDemo || items.length === 0,
         text: 'Kalendar faylini yuklab olish (.ics)',
         onClick: () => {
           try {
+            if (ctx.isDemo) return;
+            if (!timeInput.value) return ctx.showBanner('Boshlash vaqtini kiriting.', 'error');
             const icsText = buildIcs({
+              futureOnly: true,
+              cutoff: rec.cutoff,
               fieldId: field.id,
               fieldName: field.name,
               items: items.map(item=>{
@@ -906,8 +926,13 @@ function renderReminderPanel(ctx, field, rec, onClose) {
             const safe = (field.name || 'dala').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 32) || 'dala';
             triggerDownload(`tomchi-${safe}.ics`, icsText, 'text/calendar;charset=utf-8');
             ctx.showBanner('Kalendar fayli yuklandi — uni ochib kalendarga saqlang.', 'ok');
-          } catch {
-            ctx.showBanner('Kalendar faylini yaratib bo‘lmadi.', 'error');
+          } catch (error) {
+            const messages = {
+              past:'Boshlanish vaqti o‘tgan. Keyinroq vaqt tanlang.',
+              cutoff:'Ish mavsumdan tashqariga chiqadi. Ertaroq vaqt tanlang yoki rejani qayta hisoblang.',
+              overlap:'Ish vaqtlari kesishadi. Boshlash vaqtini tekshiring.',
+            };
+            ctx.showBanner(messages[error.message] || 'Kalendar faylini yaratib bo‘lmadi.', 'error');
           }
         },
       }),
@@ -1388,6 +1413,7 @@ export function renderHome(container, ctx) {
   const verdictIcon = verdict.isPumpRunning || verdict.isRipeningStop
     ? 'stop' : { bad: 'alert', warn: 'clock', ok: 'check', accent: 'drop' }[verdict.tone];
   const alerts = [
+    rec.unmetM3 > 0 ? el('p', { className:'note is-warn', text:'Mavsum tugashiga qadar ' + formatM3(rec.unmetM3) + ' suvni berishga vaqt yetmaydi. Bu hajm jadvalga kiritilmadi.' }) : null,
     immediateAlerts.length > 0
       ? el(
           'div',

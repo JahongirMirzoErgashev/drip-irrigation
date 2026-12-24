@@ -4,6 +4,35 @@ import { SOILS, capillaryRise } from './soils.mjs';
 import { climateDay, weatherSeries } from './weather.mjs';
 import { hoursText, leachingRequirement, systemFlowM3h } from './hydraulics.mjs';
 
+import { bestStart } from './atmos.mjs';
+
+// The last permitted date is inclusive. Carry overnight work into the next
+// day's available window before computing the last day's deliverable volume.
+function limitSeason(days, field, flow, cutoff, forecastHours = []) {
+  if (!(flow > 0) || !days.length || addDays(days.at(-1).date, 1) < cutoff) return 0;
+  let freeAt = 0;
+  let unmet = 0;
+  const until = Date.parse(cutoff + 'T00:00:00+05:00');
+  for (const day of days) {
+    let hour = field.startHour ?? bestStart({hours:forecastHours, date:day.date, runHours:day.hours}).startHour;
+    if (field.startHour == null && addDays(day.date,1) === cutoff) {
+      hour = Math.min(hour, Math.max(0, Math.floor(24 - day.hours + 1e-9)));
+      day.startHour = hour;
+    }
+    const start = Math.max(freeAt, Date.parse(day.date + 'T00:00:00+05:00') + hour * 3600000);
+    const available = Math.max(0, (until - start) / 3600000);
+    if (day.hours > available) {
+      unmet += day.m3 - available * flow;
+      day.hours = available;
+      day.m3 = available * flow;
+      day.startHour = hour;
+    }
+    freeAt = start + day.hours * 3600000;
+  }
+  while (days.length && days.at(-1).m3 <= 0) days.pop();
+  return unmet;
+}
+
 const MAX_PLAN_DAYS = 7;
 const LATE_SEARCH_DAYS = 14;
 const SPLIT_LATE_SCAN_DAYS = 60;
@@ -528,7 +557,7 @@ function applyDayEvents(dayEvents, initialDrStart, soil, effRootM, stoneFactor, 
 // B24: a run logged only in hours while the flow is unknown. From an hour on it is taken as a full watering:
 // counting it as nothing would ask for the same water again. A shorter one is a flush or a test.
 const UNKNOWN_RUN_REFILLS_H = 1;
-const isUnknownAmount = (ev, flow) => (ev.m3 ?? null) === null && (flow ?? null) === null;
+const isUnknownAmount = (ev, flow) => (ev.m3 ?? null) === null && (ev.unknownVolume || flow == null);
 
 function addUnique(arr, code) {
   if (!arr.includes(code)) {
@@ -1047,7 +1076,7 @@ function resumeCottonSplit({ params, events, flow, stopFrom, rainReference }) {
   for (const event of events) {
     if (event.type !== 'irrigation') continue;
     const start = event.startedOn ?? event.date;
-    const m3 = event.m3 ?? event.hours * (flow ?? 0);
+    const m3 = event.m3 ?? event.hours * (event.unknownVolume ? 0 : flow ?? 0);
     if (m3 > 0 && start >= field.startDate) {
       deliveredByStart.set(start, (deliveredByStart.get(start) ?? 0) + m3);
     }
@@ -1179,7 +1208,7 @@ export function recommend(params) {
   const todayRow = rows[todayWeatherIdx];
   // B22: a test start or a run cut short after minutes is not today's irrigation; what it gave stays in the balance.
   const startedToday = irrigationEvents.filter((e) => (e.startedOn ?? e.date) === today);
-  const startedTodayM3 = startedToday.reduce((sum, e) => sum + (e.m3 ?? e.hours * (flow ?? 0)), 0);
+  const startedTodayM3 = startedToday.reduce((sum, e) => sum + (e.m3 ?? e.hours * (e.unknownVolume ? 0 : flow ?? 0)), 0);
   // What the soil still lacks tonight plus what today's runs gave: the whole need of the day, dawn tails already subtracted.
   const needTodayM3 = startedTodayM3 + (todayRow.drEnd * 10 * field.areaHa) / (eu * (1 - lr));
   const dayCapacityM3 = isPositiveFlow(flow) ? flow * (field.maxHoursPerDay ?? 24) : Infinity;
@@ -1335,6 +1364,8 @@ export function recommend(params) {
     const resumed = resumeCottonSplit({ params, events: pastAndTodayEvents, flow, stopFrom, rainReference });
     if (resumed?.perDay.some(d=>d.date<seasonEnd)) {
       const perDay = resumed.perDay.filter(d=>d.date<seasonEnd);
+      const unmetM3 = limitSeason(perDay, field, flow, seasonEnd, params.forecastHours);
+      if (unmetM3) addUnique(warnings, 'low_capacity');
       const date = perDay[0].date;
       const status = date === today ? 'irrigate_today' : 'upcoming';
       const volumeM3 = perDay.reduce((sum, item) => sum + item.m3, 0);
@@ -1347,7 +1378,7 @@ export function recommend(params) {
       reasons.unshift({ code: status, netMm, grossMm, volumeM3,
         depletionMm: todayRow.drEnd, triggerMm: todayRow.trigger });
       return { ...buildIdleRecommendation({ ...idleBase, status, stage: todayState.stage }),
-        date, netMm, grossMm, volumeM3, hours, hoursText: hoursText(hours), perDay };
+        date, netMm, grossMm, volumeM3, hours, hoursText: hoursText(hours), perDay, unmetM3, cutoff:seasonEnd };
     }
     reasons.unshift({ code: 'ripening_stop', from: stopFrom });
     return buildIdleRecommendation({ ...idleBase, status: 'ok', stage: todayState.stage });
@@ -1416,6 +1447,8 @@ export function recommend(params) {
     startedTodayM3,
   });
 
+  const unmetM3 = limitSeason(perDay, field, flow, seasonEnd, params.forecastHours);
+  if (unmetM3) addUnique(warnings, 'low_capacity');
   // A11: rain refills the soil before the next allowed water day.
   if (perDay.length === 0) return noNeed('rain');
   if (stopFrom !== null && diffDays(perDay[0].date, stopFrom) <= 0) return noNeed('season_end');
@@ -1481,6 +1514,8 @@ export function recommend(params) {
     volumeM3,
     hours,
     hoursText: hrsText,
+    cutoff: seasonEnd,
+    unmetM3: status === 'rain_wait' ? 0 : unmetM3,
     perDay: status === 'rain_wait' ? [] : perDay,
     stage: todayState.stage,
     dayIndex: todayState.dayIndex,

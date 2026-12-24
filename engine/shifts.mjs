@@ -1,6 +1,11 @@
 import { addDays, diffDays } from './dates.mjs';
 import { systemFlowM3h } from './hydraulics.mjs';
 
+// Keep exact instants for conflicts even when the UI displays rounded minutes.
+function preciseTime(ms) {
+  return new Date(ms + 5 * 3600000).toISOString().slice(0, 23).replace(/\.000$/, '').replace(/:00:00$/, ':00');
+}
+
 function formatMinute(baseDate, totalMinutes) {
   const dayOffset = Math.floor(totalMinutes / 1440);
   const minInDay = ((totalMinutes % 1440) + 1440) % 1440;
@@ -134,7 +139,7 @@ export function shiftSchedule(params) {
         throw new RangeError(`Invalid startHourByDate on ${day.date}`);
       }
     }
-    const startHour = field.startHour ?? mappedHour ?? 20;
+    const startHour = field.startHour ?? day.startHour ?? mappedHour ?? 20;
     return { day, index, preferredMin: startHour * 60 };
   }).sort((a, b) => diffDays(b.day.date, a.day.date));
 
@@ -146,6 +151,12 @@ export function shiftSchedule(params) {
       preferredMin, previousEndMin - diffDays(previousDate, day.date) * 1440,
     );
     const runs = [];
+    const startMs = Date.parse(day.date + 'T00:00:00+05:00') + Math.round(startMin * 60000);
+    const bound = field.seasonEnd ? Date.parse(addDays(field.seasonEnd,1)+'T00:00:00+05:00') : Infinity;
+    if (startMs >= bound || (flow && startMs + Math.round(day.m3/flow * 3600000) > bound))
+      throw new RangeError('Ish mavsum chegarasidan tashqarida');
+    const emitterOnly = field.flowM3h == null && field.emitter && shifts.length > 1;
+    const precise = flow && shifts.some(sh => day.m3 / flow * (emitterOnly ? 1 / shifts.length : sh.share) < 1/60);
     let m3Sum = 0;
     let elapsedMinutes = 0;
     let lastEndMin = Math.round(startMin);
@@ -158,15 +169,26 @@ export function shiftSchedule(params) {
       let hours = null;
       let start = null;
       let end = null;
+      let instants = {};
       if (flow !== null) {
-        hours = m3 / flow;
+        // The average is for the whole rotation. Emitters in only this zone are open.
+        const zoneFlow = emitterOnly ? flow * shifts.length * sh.share : flow;
+        hours = m3 / zoneFlow;
+        const from = startMs + Math.round(elapsedMinutes * 60000);
         start = formatMinute(day.date, lastEndMin);
         elapsedMinutes += hours * 60;
         lastEndMin = Math.round(startMin + elapsedMinutes);
         end = formatMinute(day.date, lastEndMin);
+        const to = Math.max(from + (hours > 0 ? 1 : 0), startMs + Math.round(elapsedMinutes * 60000));
+        instants = { startMs: from, endMs: to };
+        if (precise) {
+          start = preciseTime(from);
+          end = preciseTime(to);
+        }
       }
 
       runs.push({
+        ...instants,
         shiftId: sh.id,
         name: sh.name,
         start,

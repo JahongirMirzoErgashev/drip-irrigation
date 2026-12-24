@@ -1,4 +1,4 @@
-import { hoursText, systemFlowM3h } from '../engine/index.mjs';
+import { hoursText } from '../engine/index.mjs';
 import {
   MOISTURE_BY_ID,
   STAGE_UZ,
@@ -9,15 +9,15 @@ import {
   formatNum,
   triggerDownload,
 } from './dom.mjs';
-import { buildBackupPayload, parseAndValidateBackup } from './storage.mjs';
+import { prepareExport, parseAndValidateBackup } from './storage.mjs';
 
-import {matches,eventVolumeM3,eventHours} from './ledger.mjs';
+import {matches,eventVolumeM3,eventHours,accountedEvents} from './ledger.mjs';
 import {formatM3,taskLabel} from './dom.mjs';
 
 function buildCsv(events, fieldMap) {
-  const header = ['sana', 'dala', 'tur', 'manba', 'hajm_m3', 'soat', 'yomgir_mm', 'izoh', 'reja_m3', 'farq_m3', 'oldingi_m3','keyingi_m3'];
+  const header = ['sana', 'dala', 'tur', 'manba', 'hajm_m3', 'soat', 'yomgir_mm', 'izoh', 'reja_m3', 'farq_m3', 'oldingi_m3','keyingi_m3','hisoblagich'];
   const rows = [header.join(',')];
-  const sorted = [...events].sort((a, b) => a.date.localeCompare(b.date));
+  const sorted = accountedEvents(events).sort((a, b) => a.date.localeCompare(b.date));
   for (const e of sorted) {
     const field = fieldMap.get(e.fieldId);
     const name = field ? field.name : e.fieldId;
@@ -31,18 +31,18 @@ function buildCsv(events, fieldMap) {
         escapeCsvCell(src),
         escapeCsvCell(m3 > 0 ? m3 : ''),
         escapeCsvCell(eventHours(e) ?? ''),
-        '',escapeCsvCell(e.reason||''),e.planM3??'',e.planM3!=null && m3>0?Number((m3-e.planM3).toFixed(5)):'',e.meterBefore??'',e.meterAfter??'',
+        '',escapeCsvCell(e.reason||''),e.planM3??'',e.planM3!=null && m3>0?Number((m3-e.planM3).toFixed(5)):'',e.meterBefore??'',e.meterAfter??'',escapeCsvCell(e.meterId||''),
       ].join(','));
     } else if (e.type === 'moisture') {
       const base = e.level ? (MOISTURE_BY_ID[e.level]?.label || e.level) : `${e.vwcPct}%`;
       const label = e.assumed ? `${base} (taxminiy)` : base;
-      rows.push([escapeCsvCell(e.date), escapeCsvCell(name), escapeCsvCell('tuproq_tekshiruvi'), '', '', '', '', escapeCsvCell(label), '', '', '', ''].join(','));
+      rows.push([escapeCsvCell(e.date), escapeCsvCell(name), escapeCsvCell('tuproq_tekshiruvi'), '', '', '', '', escapeCsvCell(label), '', '', '', '', ''].join(','));
     } else if (e.type === 'rain') {
-      rows.push([escapeCsvCell(e.date), escapeCsvCell(name), escapeCsvCell('yomgir'), '', '', '', escapeCsvCell(e.mm ?? ''), '', '', '', '', ''].join(','));
+      rows.push([escapeCsvCell(e.date), escapeCsvCell(name), escapeCsvCell('yomgir'), '', '', '', escapeCsvCell(e.mm ?? ''), '', '', '', '', '', ''].join(','));
     } else if (e.type === 'stage') {
-      rows.push([escapeCsvCell(e.date), escapeCsvCell(name), escapeCsvCell('bosqich'), '', '', '', '', escapeCsvCell(STAGE_UZ[e.stage] || e.stage || ''), '', '', '', ''].join(','));
+      rows.push([escapeCsvCell(e.date), escapeCsvCell(name), escapeCsvCell('bosqich'), '', '', '', '', escapeCsvCell(STAGE_UZ[e.stage] || e.stage || ''), '', '', '', '', ''].join(','));
     } else if (e.type === 'task') {
-      rows.push([escapeCsvCell(e.date), escapeCsvCell(name), escapeCsvCell('bajarilgan_ish'), '', '', '', '', escapeCsvCell(taskLabel(e)), '', '', '', ''].join(','));
+      rows.push([escapeCsvCell(e.date), escapeCsvCell(name), escapeCsvCell('bajarilgan_ish'), '', '', '', '', escapeCsvCell(taskLabel(e)), '', '', '', '', ''].join(','));
     }
   }
   return '\uFEFF' + rows.join('\r\n');
@@ -80,13 +80,13 @@ export function renderHistory(container, ctx) {
     clear(listSlot);
     const sourceEvents=filtered();
     if(csvBtn) csvBtn.disabled=!sourceEvents.length;
-    const sorted = [...sourceEvents].sort((a, b) => b.date.localeCompare(a.date));
+    const sorted = accountedEvents(sourceEvents).sort((a, b) => b.date.localeCompare(a.date));
 
     let totalM3 = 0;
     let irrCount = 0;
     let unknownFlowCount = 0;
     for (const e of sorted) {
-      if (e.type === 'irrigation') {
+      if (e.type === 'irrigation' && e.date <= ctx.today) {
         irrCount += 1;
         const m3 = eventVolumeM3(e, fieldMap.get(e.fieldId));
         if (m3 > 0) totalM3 += m3;
@@ -126,6 +126,9 @@ export function renderHistory(container, ctx) {
         badgeText = e.source === 'bridge' ? 'Nasos' : 'Suv';
         const parts = [];
         if (m3 > 0) parts.push(formatM3(m3));
+        else if (eventHours(e)!=null) parts.push('Hajm noma’lum · jamiga kiritilmagan');
+        if(e.meterId) parts.push(e.meterId);
+        if(e.overlapping) parts.push('Oraliq kesishgan · faqat takrorlanmagan hajm hisoblandi');
         if (eventHours(e)!=null) parts.push(hoursText(eventHours(e)));
         if(e.planM3!=null)parts.push('Reja '+formatM3(e.planM3),m3>0?'Farq '+formatM3(m3-e.planM3):'Sarf noma’lum');
         if(e.meterBefore!=null)parts.push(e.meterBefore+' → '+e.meterAfter);
@@ -240,12 +243,14 @@ export function renderHistory(container, ctx) {
       ctx.keepOpen?.(Boolean(file));
       if (!file) return;
       try {
+        let baseline = ctx.backupBaseline();
         const text = await file.text();
         if (request !== selection) return;
-        const check = parseAndValidateBackup(text, ctx.regions);
+        const check = parseAndValidateBackup(text, ctx.regions, ctx.today);
         if (!check.ok) {
           importMsg.className = 'field-error';
           importMsg.textContent = check.error;
+          ctx.showBanner(check.error, 'error');
           importMsg.hidden = false;
           fileInput.value = '';
           ctx.keepOpen?.(false);
@@ -260,7 +265,18 @@ export function renderHistory(container, ctx) {
                 className: 'btn btn-primary',
                 text: 'Tiklashni tasdiqlash',
                 onClick: () => {
-                  if (!ctx.restoreBackup(check.fields, check.events)) return;
+                  if (!ctx.restoreBackup(check.fields, check.events, baseline)) {
+                    const now = ctx.backupBaseline();
+                    if (now !== baseline && now !== 'null') {
+                      const latest = JSON.parse(now);
+                      importMsg.className = 'note is-warn';
+                      importMsg.textContent = 'Orada ma’lumotlar o‘zgardi. Hozir '+ latest.fields.length +
+                        ' ta dala va '+latest.events.length+' ta yozuv bor. Yangi yozuvlar ham almashtiriladi. Qayta tekshirib tasdiqlang.';
+                      importMsg.hidden = false;
+                      baseline = now;
+                    }
+                    return;
+                  }
                   fileInput.value = '';
                   clear(importConfirmSlot);
                 },
@@ -309,13 +325,28 @@ export function renderHistory(container, ctx) {
           csvBtn,
           el('button',{className:'btn btn-block',text:'Barcha dalalar va davrlar (CSV)',disabled:!currentEvents().length,onClick:()=>triggerDownload('tomchi-barcha-'+ctx.today+'.csv',buildCsv(currentEvents(),fieldMap),'text/csv;charset=utf-8')}),
           lastBackup,
+          el('button',{className:'btn btn-block',text:'Oxirgi tiklashdan oldingi nusxani olish',onClick:()=>{
+            let raw;
+            try { raw = localStorage.getItem('tomchi.beforeRestore'); }
+            catch { return ctx.showBanner('Qurilmadagi nusxani o‘qib bo‘lmadi.', 'error'); }
+            if (!raw) return ctx.showBanner('Bu qurilmada hali zaxiradan tiklanmagan.');
+            triggerDownload('tomchi-avvalgi.json',raw,'application/json');
+          }}),
           el('button', {
             type: 'button',
             className: 'btn btn-block',
             text: 'Zaxira nusxa saqlash (JSON)',
             onClick: () => {
-              const payload = buildBackupPayload({ fields: ctx.fields, events: currentEvents() });
-              triggerDownload(`tomchi-zaxira-${ctx.today}.json`, JSON.stringify(payload, null, 2), 'application/json;charset=utf-8');
+              const snapshot = JSON.parse(ctx.backupBaseline());
+              if (!snapshot) return;
+              const check = prepareExport(snapshot,ctx.regions,ctx.today);
+              if (!check.ok) {
+                ctx.showBanner('Zaxira tekshiruvdan o‘tmadi. '+check.error, 'error');
+                if (window.confirm(check.error+' Tuzatish uchun xom ma’lumotni yuklaysizmi?'))
+                  triggerDownload('tomchi-tekshirish-'+ctx.today+'.json',check.json,'application/json');
+                return;
+              }
+              triggerDownload(`tomchi-zaxira-${ctx.today}.json`, check.json, 'application/json;charset=utf-8');
               try {localStorage.setItem('tomchi.lastBackup',ctx.today);} catch {}
             backupStatus();
             ctx.showBanner('Zaxira fayli yuklab olindi.', 'ok');

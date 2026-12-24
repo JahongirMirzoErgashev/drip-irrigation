@@ -178,7 +178,8 @@ test('Hisoblagich hajmi va takroriy yozuv tekshiriladi', () => {
 });
 test('Daqiqa bilan tiklangan nasos hajmi', () => {
   const minute = { fieldId: 'a', date: event.date, type: 'irrigation', minutes: 60 };
-  assert.equal(seasonTotals({ ...field, flowM3h: 30 }, [event, minute]).used, 110);
+  assert.equal(seasonTotals({ ...field, flowM3h: 30 }, [event, minute]).used, 80);
+  assert.equal(seasonTotals({ ...field, flowM3h: 60 }, [event, {...minute,flowAtTime:30}]).used, 110);
   assert.equal(ledger.eventVolumeM3({ ...minute, m3: 31 }, { ...field, flowM3h: 30 }), 31);
 });
 test('Qoralama limitga ta’sir qilmaydi va zid zaxira rad etiladi', () => {

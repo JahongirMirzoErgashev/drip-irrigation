@@ -1,4 +1,4 @@
-import {bookFor,overlap,requests,fieldQueue} from './ledger.mjs';
+import {bookFor,overlap,requests,fieldQueue,orderInSeason} from './ledger.mjs';
 import { CROPS, hoursText } from '../engine/index.mjs';
 import { renderPlanChart } from './charts.mjs';
 import {
@@ -245,7 +245,7 @@ export function renderForecast(container, ctx) {
   }
 
   const queue=fieldQueue(ctx);if(queue) wrap.appendChild(queue);
-  const register=ctx.isDemo?null:requests(ctx,field,req);if(register) wrap.appendChild(register);
+  const register=ctx.isDemo?null:requests(ctx,field,req,part=>buildRequestCopyText(field,crop,part));if(register) wrap.appendChild(register);
   // Water application (Water Code art. 33)
   if(!field.waterSource || field.waterSource==='pond'){
     wrap.appendChild(el('p',{className:'note is-info',text:field.waterSource?'Hovuzni to‘ldirish uchun buyurtma talabini suv ta’minotchisi bilan tekshiring.':'Buyurtma hisobidan oldin Dala → Tahrirlash bo‘limida suv manbasini tanlang.'}));
@@ -259,8 +259,8 @@ export function renderForecast(container, ctx) {
       )
     );
   } else if (needsWater) {
-    const repeated=bookFor(field).orders.find(o=>o.season===field.startDate && o.from===req.from && o.to===req.to);
-    const partial=!repeated && overlap(bookFor(field).orders.filter(o=>o.season===field.startDate),req);
+    const repeated=bookFor(field).orders.find(o=>orderInSeason(field,o) && o.from===req.from && o.to===req.to);
+    const partial=!repeated && overlap(bookFor(field).orders.filter(o=>orderInSeason(field,o)),req);
     const copyText = buildRequestCopyText(repeated?{...field,book:repeated}:field,crop,repeated?{...repeated,lowM3:null,highM3:null}:req);
     const fallbackBox = el('textarea', {
       className: 'input copy-area',

@@ -898,6 +898,7 @@ function renderUnconnectedCard(onOpenSetup) {
 
 function renderAutoSection(fieldStatus, status, pump, ctx, redraw) {
   const autoOn = Boolean(status?.auto);
+  const supportsSeason = status?.seasonLimits === true;
   const resuming = Boolean(status?.resumeAt);
   // What the lines above already say is no separate reason.
   const blocks = (Array.isArray(fieldStatus?.blocks) ? fieldStatus.blocks : [])
@@ -909,8 +910,9 @@ function renderAutoSection(fieldStatus, status, pump, ctx, redraw) {
     className: 'cp-auto-toggle',
     'aria-checked': String(autoOn),
     'aria-label': 'Avtomatik sug‘orish',
+    disabled: !supportsSeason && !autoOn && !resuming,
     onClick: async () => {
-      if (autoOn) {
+      if (autoOn || resuming) {
         // Turning OFF is instant (safe direction).
         uiState.confirmAutoOn = false;
         ctx.keepOpen?.(false);
@@ -932,7 +934,7 @@ function renderAutoSection(fieldStatus, status, pump, ctx, redraw) {
     },
   });
 
-  const confirmBox = uiState.confirmAutoOn && !autoOn
+  const confirmBox = supportsSeason && uiState.confirmAutoOn && !autoOn
     ? el(
         'div',
         { className: 'cp-auto-confirm', role: 'dialog', 'aria-label': 'Avto rejimni tasdiqlash' },
@@ -997,6 +999,7 @@ function renderAutoSection(fieldStatus, status, pump, ctx, redraw) {
         'div',
         { className: 'cp-stack-sm' },
         el('h2', { className: 'sec-title', text: 'Avto sug‘orish' }),
+        !supportsSeason ? el('p',{className:'note is-warn',text:'Nasos serveri mavsum chegarasini tasdiqlamadi. Avto rejimni o‘chiring va serverni yangilang.'}) : null,
         el('p', {
           className: 'field-hint',
           text: autoOn

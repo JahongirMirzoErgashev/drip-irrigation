@@ -102,6 +102,7 @@ export function buildIcs(params) {
     'CALSCALE:GREGORIAN',
   ];
 
+  let previousEnd = 0;
   for (const item of items) {
     if (!item || typeof item !== 'object') {
       throw new RangeError('Invalid item in items');
@@ -121,6 +122,13 @@ export function buildIcs(params) {
     const startMs = Date.UTC(y, mo - 1, d, clock ? +clock[1] : hh, clock ? +clock[2] : mm, 0) - TASHKENT_OFFSET_MS;
     const duration = item.hours > 0 ? (item.hours < 5/60 ? Math.max(1, Math.round(item.hours*3600)) : Math.round(item.hours*60)*60) : 0;
     const endMs = startMs + duration * 1000;
+    if (params.futureOnly) {
+      if (startMs <= nowMs) throw new RangeError('past');
+      if (startMs < previousEnd) throw new RangeError('overlap');
+      const cutoff = Date.parse(params.cutoff + 'T00:00:00+05:00');
+      if (startMs >= cutoff || endMs > cutoff) throw new RangeError('cutoff');
+      previousEnd = endMs;
+    }
     const m3Rounded = Number(item.m3.toFixed(4));
     const durDesc =
       item.hours !== null && item.hours !== undefined ? hoursText(item.hours) : 'vaqt noma\u2018lum';
@@ -140,11 +148,12 @@ export function buildIcs(params) {
       'TRIGGER:PT0S',
       `DESCRIPTION:${escapeText(summary)}`,
       'END:VALARM',
+      ...(!params.futureOnly || startMs - 12 * 3600000 > nowMs ? [
       'BEGIN:VALARM',
       'ACTION:DISPLAY',
       'TRIGGER:-PT12H',
       `DESCRIPTION:${escapeText(summary)}`,
-      'END:VALARM',
+      'END:VALARM'] : []),
       'END:VEVENT'
     );
   }

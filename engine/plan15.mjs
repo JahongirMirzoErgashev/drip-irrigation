@@ -38,7 +38,7 @@ function makeDepletionAnchor(field, crop, soil, date, drMm) {
   };
 }
 
-function runMultiDayPlan({ field, weather = [], events = [], today, rainReference = today, region = null, days = 15 }) {
+function runMultiDayPlan({ forecastHours, field, weather = [], events = [], today, rainReference = today, region = null, days = 15 }) {
   diffDays(today, today);
   if (!field || typeof field !== 'object') {
     throw new RangeError('Missing or invalid field');
@@ -47,7 +47,7 @@ function runMultiDayPlan({ field, weather = [], events = [], today, rainReferenc
     throw new RangeError('events must be an array');
   }
 
-  const firstRecommendation = recommend({ field, weather, events, today, rainReference, region });
+  const firstRecommendation = recommend({ forecastHours, field, weather, events, today, rainReference, region });
   const crop = resolveEffectiveCrop(field);
   const soil = SOILS[field.soilId];
   const resolvedRegion = region ?? field.regionId ?? null;
@@ -80,6 +80,7 @@ function runMultiDayPlan({ field, weather = [], events = [], today, rainReferenc
       }
       const anchor = makeDepletionAnchor(field, crop, soil, cursor, drAtCursor);
       rec = recommend({
+        forecastHours,
         field,
         weather,
         events: [anchor],
@@ -204,7 +205,7 @@ export function planDays(params) {
   if (!Number.isInteger(days) || days < 1 || days > 200) {
     throw new RangeError('days must be an integer in [1, 200]');
   }
-  return runMultiDayPlan({ field, weather, events, today, region, days });
+  return runMultiDayPlan({ forecastHours: params.forecastHours, field, weather, events, today, region, days });
 }
 
 /**
@@ -228,7 +229,7 @@ export function waterRequest(params) {
     return null;
   }
 
-  const plan = runMultiDayPlan({ field, weather, events, today, region, days: 20 });
+  const plan = runMultiDayPlan({ forecastHours: params.forecastHours, field, weather, events, today, region, days: 20 });
 
   const from = addDays(today, 10);
   if(field.seasonEnd && field.seasonEnd<from)return null;
@@ -265,6 +266,7 @@ export function waterRequest(params) {
     lowM3: m3 * (1 - u),
     highM3: m3 * (1 + u),
     count,
+    ...(params.includeDaily ? {daily: plan.irrigations.filter(d=>d.date>=from && d.date<=to)} : {}),
     m3PerHa: m3 / field.areaHa,
     submitBy: today,
     sources: { forecastDays, climateDays },

@@ -1,7 +1,7 @@
-import {validBook,validOrder} from './ledger.mjs';
+import {validBook,validOrder,readingKey,readingsOverlap,eventVolumeM3,accountedEvents} from './ledger.mjs';
 import {validPolygon} from './boundary.mjs';
-import { CROPS, SOILS } from '../engine/index.mjs';
-import { isStartDate, isValidIsoDate } from './dom.mjs';
+import { CROPS, SOILS, CLIMATE_BY_ID } from '../engine/index.mjs';
+import { isStartDate, isValidIsoDate, todayTashkent } from './dom.mjs';
 
 const KEY_FIELDS = 'tomchi.v1.fields';
 const KEY_EVENTS = 'tomchi.v1.events';
@@ -336,20 +336,13 @@ export function removeWeatherCache(fieldId) {
 export function engineEvents(events) {
   if (!Array.isArray(events)) return [];
   const out = [];
-  for (const e of events) {
+  for (const e of accountedEvents(events)) {
     if (!e || typeof e !== 'object' || !ENGINE_EVENT_TYPES.has(e.type)) continue;
-    if (
-      e.type === 'irrigation' &&
-      (e.m3 === null || e.m3 === undefined) &&
-      (e.hours === null || e.hours === undefined) &&
-      typeof e.minutes === 'number' &&
-      Number.isFinite(e.minutes) &&
-      e.minutes > 0
-    ) {
-      out.push({ ...e, hours: e.minutes / 60 });
-    } else {
-      out.push(e);
-    }
+    if (e.type === 'irrigation' && e.m3 == null) {
+      const m3 = eventVolumeM3(e);
+      out.push({ ...e, ...(e.hours == null && e.minutes > 0 ? {hours:e.minutes / 60} : {}),
+        ...(m3 > 0 ? {m3} : {unknownVolume:true}) });
+    } else out.push(e);
   }
   return out;
 }
@@ -431,10 +424,7 @@ function validateField(raw, validRegionIds) {
   if (typeof raw.lon !== 'number' || !Number.isFinite(raw.lon) || raw.lon < -180 || raw.lon > 180) {
     return null;
   }
-  const regionId =
-    typeof raw.regionId === 'string' && (!validRegionIds || validRegionIds.has(raw.regionId))
-      ? raw.regionId
-      : 'andijon';
+  const regionId = raw.regionId;
 
   const salinity = checkEnum(raw.salinity, VALID_SALINITIES);
   if (!salinity.ok) return null;
@@ -602,6 +592,14 @@ function validateEvent(raw, fieldIdSet) {
       if (!hasM3 || !Number.isFinite(raw.meterBefore) || !Number.isFinite(raw.meterAfter) ||
           raw.meterAfter<=raw.meterBefore || Math.abs(raw.meterAfter-raw.meterBefore-raw.m3)>1e-7) return null;
     }
+    if (raw.flowAtTime != null) {
+      if (!Number.isFinite(raw.flowAtTime) || raw.flowAtTime <= 0) return null;
+      event.flowAtTime = raw.flowAtTime;
+    }
+    if (raw.meterId != null) {
+      if (typeof raw.meterId !== 'string' || raw.meterId.length > 60) return null;
+      event.meterId = raw.meterId.trim();
+    }
     if(typeof raw.reason==='string')event.reason=raw.reason.slice(0,160);
     if (hasM3) event.m3 = raw.m3;
     if (hasHours) event.hours = raw.hours;
@@ -666,7 +664,15 @@ function validateEvent(raw, fieldIdSet) {
   return null;
 }
 
-export function parseAndValidateBackup(jsonText, regions) {
+export function prepareExport(dataset, regions, today) {
+  const payload = buildBackupPayload(dataset);
+  const json = JSON.stringify(payload,null,2);
+  const check = parseAndValidateBackup(json,regions,today);
+  if (!check.ok) return {ok:false,error:check.error,json};
+  return {ok:true,json};
+}
+
+export function parseAndValidateBackup(jsonText, regions, today = todayTashkent()) {
   let parsed;
   try {
     parsed = JSON.parse(jsonText);
@@ -687,38 +693,65 @@ export function parseAndValidateBackup(jsonText, regions) {
   const validRegionIds = Array.isArray(regions) ? new Set(regions.map((r) => r.id)) : null;
   const fields = [];
   const fieldIdSet = new Set();
+  const fieldRows = new Map();
 
   for (const [idx,item] of parsed.fields.entries()) {
     if(Array.isArray(item?.book?.orders)){
       const bad=item.book.orders.findIndex(o=>!validOrder(o));
       if(bad!==-1)return {ok:false,error:(idx+1)+'-dala, '+(bad+1)+'-buyurtma. Holat, sana va hajmlarni tekshiring.'};
     }
+    if (!Object.hasOwn(CLIMATE_BY_ID,item?.regionId) || (validRegionIds?.size && !validRegionIds.has(item.regionId)))
+      return {ok:false,error:(idx+1)+'-dala. Hududni tekshiring.'};
+    const days = item.waterDays;
+    if (days != null && (!Array.isArray(days) || !days.length || days.some(d=>!Number.isInteger(d) || d<0 || d>6)))
+      return {ok:false,error:(idx+1)+'-dala. Suv keladigan kunlarni tekshiring.'};
     const valid = validateField(item, validRegionIds);
     if (!valid) {
       return { ok: false, error: 'Dalalardan birining ma’lumoti noto‘g‘ri yoki to‘liq emas.' };
     }
-    if (fieldIdSet.has(valid.id)) continue;
+    if (item.pendingSeason != null) {
+      const next = item.pendingSeason;
+      const planned = validateField(next,validRegionIds);
+      if (!planned || next.pendingSeason || next.book || next.id !== item.id || next.startDate <= item.startDate ||
+          !Object.hasOwn(CLIMATE_BY_ID,next.regionId) || (validRegionIds?.size && !validRegionIds.has(next.regionId)) ||
+          (next.waterDays != null && (!Array.isArray(next.waterDays) || !next.waterDays.length ||
+            next.waterDays.some(d=>!Number.isInteger(d)||d<0||d>6))))
+        return {ok:false,error:(idx+1)+'-dalada kelgusi mavsum noto‘g‘ri.'};
+      const {satellite, boundary, updatedAt, ...settings} = planned;
+      valid.pendingSeason = settings;
+    }
+    if (fieldIdSet.has(valid.id)) return {ok:false,error:fieldRows.get(valid.id)+' va '+(idx+1)+'-dalalar ID raqami bir xil. Ikkalasini tekshiring.'};
+    fieldRows.set(valid.id,idx+1);
     fieldIdSet.add(valid.id);
     fields.push(valid);
   }
 
   const events = [];
-  const eventIdSet = new Set();
+  const eventIdSet = new Map();
   const readings = new Map();
   for (const [idx,item] of parsed.events.entries()) {
+    if (isValidIsoDate(item?.date) && item.date > today)
+      return {ok:false,error:(idx+1)+'-yozuv. Bajarilgan ish kelajak sanasiga yozilmaydi.'};
     const valid = validateEvent(item, fieldIdSet);
     if (!valid) {
       return { ok: false, error: (idx+1)+'-yozuv. Sana, dala, hajm va hisoblagich ko‘rsatkichlarini tekshiring.' };
     }
-    if (eventIdSet.has(valid.id)) continue;
+    if (eventIdSet.has(valid.id)) return {ok:false,error:eventIdSet.get(valid.id)+' va '+(idx+1)+'-yozuvlar ID raqami bir xil.'};
     if(valid.meterBefore!=null){
-      const key=JSON.stringify([valid.fieldId,valid.date,valid.meterBefore,valid.meterAfter]);
-      if(readings.has(key))return {ok:false,error:(idx+1)+'-yozuvdagi hisoblagich ko‘rsatkichlari '+readings.get(key)+'-yozuvda ham bor. Takroriy yozuvni tekshiring.'};
-      readings.set(key,idx+1);
+      const key = readingKey(valid);
+      if (!readings.has(key)) readings.set(key,[]);
+      readings.get(key).push({event:valid,row:idx+1});
     }
-    eventIdSet.add(valid.id);
+    eventIdSet.set(valid.id,idx+1);
     events.push(valid);
   }
 
+  for (const group of readings.values()) {
+    group.sort((a,b)=>a.event.meterBefore-b.event.meterBefore);
+    for(let i=1;i<group.length;i++){
+      if (readingsOverlap(group[i-1].event,group[i].event))
+        return {ok:false,error:group[i-1].row+' va '+group[i].row+'-yozuvlarda hisoblagich oraliqlari kesishadi. Hisoblagich nomi va ko‘rsatkichlarini tekshiring.'};
+    }
+  }
   return { ok: true, fields, events };
 }

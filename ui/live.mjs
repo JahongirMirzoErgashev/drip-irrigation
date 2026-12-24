@@ -1,3 +1,4 @@
+import {seasonEnd} from './ledger.mjs';
 import {shapeKey,polygonFeature} from './boundary.mjs';
 import {
   CROPS,
@@ -306,7 +307,7 @@ function isDuringSeason(field, today) {
   const crop = CROPS?.[field.cropId];
   if (!crop) return false;
   try {
-    return cropState(crop, field.startDate, today).status === 'active';
+    return today <= seasonEnd(field) && cropState(crop, field.startDate, today).status === 'active';
   } catch {
     return false;
   }
@@ -523,7 +524,8 @@ export async function loadLive(field, opts = {}) {
     if (existingFlight) {
       if (existingFlight.pos5 === reqPos5 && existingFlight.areaHa === field.areaHa &&
           existingFlight.startDate === field.startDate && existingFlight.cropId === field.cropId &&
-          existingFlight.today === today &&
+          existingFlight.today === today && existingFlight.satellite === field.satellite &&
+          existingFlight.end === seasonEnd(field) &&
           (!force || (existingFlight.force && !existingFlight.weatherSettled))) {
         if (onUpdate && !existingFlight.allSettled) {
           existingFlight.onUpdates.add(onUpdate);
@@ -618,6 +620,7 @@ export async function loadLive(field, opts = {}) {
       pos5: reqPos5,
       areaHa: field.areaHa,
       startDate: field.startDate,
+      satellite: field.satellite, end: seasonEnd(field),
       cropId: field.cropId,
       today,
       force,
@@ -637,10 +640,12 @@ export async function loadLive(field, opts = {}) {
         ? soilRes
         : currentSoil;
 
-    const resolveSatValue = (satRes) =>
-      satRes && (satRes.status === 'ok' || satRes.status === 'none' || !sameSatBox || !cached?.sat)
-        ? satRes
-        : currentSat;
+    const resolveSatValue = (result) => {
+      if (!result || !inSeason) return defaultSatState();
+      if (result.status === 'ok') return result;
+      const lastClear = currentSat.status === 'ok' ? currentSat.data?.date : currentSat.lastClear;
+      return lastClear ? { ...result, lastClear } : result;
+    };
 
     const persistCachePart = (patch) => {
       if (isStale()) return;

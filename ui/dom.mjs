@@ -291,7 +291,7 @@ export function formatDayLabelUz(iso, today) {
 
 export function formatTimeFromLocalIso(localIso) {
   if (typeof localIso !== 'string') return '';
-  const m = /T(\d{2}:\d{2})/.exec(localIso);
+  const m = /T(\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)/.exec(localIso);
   return m ? m[1] : '';
 }
 

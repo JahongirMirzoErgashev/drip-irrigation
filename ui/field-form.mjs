@@ -1046,7 +1046,11 @@ export function renderFieldForm(container, ctx, options = {}) {
 
         if(isEdit && seasonMode.value==='new'){
           if(saved.startDate<=editingField.startDate)return showErr('Yangi mavsum uchun keyinroq sanani tanlang.',secBasic);
-          if(!window.confirm('Joriy hisob arxivlanadi. '+saved.startDate+' dan yangi mavsum ochilsinmi?'))return;
+          const future = saved.startDate > ctx.today;
+          const message = future
+            ? 'Joriy mavsum saqlanadi. '+saved.startDate+' dan yangi mavsumni boshlash rejalashtirilsinmi?'
+            : 'Joriy hisob arxivlanadi. '+saved.startDate+' dan yangi mavsum ochilsinmi?';
+          if(!window.confirm((editingField.pendingSeason ? 'Avvalgi kelgusi reja almashtiriladi. ' : '')+message))return;
         }
         if (ctx.saveField(saved, !isEdit, null,seasonMode.value)) ctx.keepOpen?.(false);
       },

@@ -834,6 +834,8 @@ export function createPump(opts = {}) {
   }
 
   async function setAuto(on) {
+    if (on && status?.seasonLimits !== true)
+      return {ok:false,error:{textUz:'Avto rejim uchun mavsum chegarasini qo‘llaydigan server kerak.'}};
     return authedAction('/api/auto', {
       method: 'POST',
       body: { on: Boolean(on) },

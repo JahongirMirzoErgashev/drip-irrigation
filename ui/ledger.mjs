@@ -1,4 +1,4 @@
-import { addDays, systemFlowM3h } from '../engine/index.mjs';
+import { addDays } from '../engine/index.mjs';
 import {
   el,
   formatM3,
@@ -97,7 +97,7 @@ export const current = (f) =>
 export function seasonEnd(f) {
   const s = current(f);
   const next = bookFor(f)
-    .seasons.map((row) => row.start)
+    .seasons.map((row) => row.start).concat(f.pendingSeason?.startDate || [])
     .filter((start) => start > f.startDate)
     .sort()[0];
   const defaultEnd = addDays(f.startDate, 364);
@@ -126,11 +126,14 @@ export function newSeason(f, start) {
 export const matches = (e, f, period) =>
   period === 'all' ||
   (period === 'season' ? e.date >= f.startDate && e.date <= seasonEnd(f) : e.date.slice(0, 4) === period);
+export const readingKey = (e) => JSON.stringify([e.fieldId, e.date, (e.meterId || '').trim().toLowerCase()]);
+export const readingsOverlap = (a,b) => a.type === 'irrigation' && b.type === 'irrigation' &&
+  Number.isFinite(a.meterBefore) && Number.isFinite(b.meterBefore) &&
+  readingKey(a) === readingKey(b) && a.meterBefore < b.meterAfter && b.meterBefore < a.meterAfter;
 export const sameReading = (a, b) =>
   a.type === 'irrigation' &&
   b.type === 'irrigation' &&
-  a.fieldId === b.fieldId &&
-  a.date === b.date &&
+  readingKey(a) === readingKey(b) &&
   Number.isFinite(a.meterBefore) &&
   a.meterBefore === b.meterBefore &&
   a.meterAfter === b.meterAfter;
@@ -140,11 +143,43 @@ export function eventHours(e) {
 export function eventVolumeM3(e, f) {
   if (e.type !== 'irrigation') return 0;
   if (Number.isFinite(e.m3)) return e.m3;
-  return f && eventHours(e) != null ? eventHours(e) * (systemFlowM3h(f) || 0) : 0;
+  // Current pump settings cannot determine a past delivery.
+  return Number.isFinite(e.flowAtTime) && eventHours(e) != null ? eventHours(e) * e.flowAtTime : 0;
 }
-export function seasonTotals(f, events) {
-  const list = events.filter((e) => e.fieldId === f.id && matches(e, f, 'season') && e.type === 'irrigation');
-  const orders = bookFor(f).orders.filter((o) => o.season === f.startDate && statuses.indexOf(o.status) >= 2);
+// Older devices may already have intersecting readings. Preserve every raw
+// record but count each interval only once in totals and the water balance.
+export function accountedEvents(events) {
+  const groups = new Map();
+  const result = [...events];
+  events.forEach((event, i) => {
+    if (event?.type !== 'irrigation' || !Number.isFinite(event.meterBefore) ||
+        !(event.meterAfter > event.meterBefore)) return;
+    const key = readingKey(event);
+    if (!groups.has(key)) groups.set(key,[]);
+    groups.get(key).push(i);
+  });
+  for (const indices of groups.values()) {
+    indices.sort((a,b)=>events[a].meterBefore-events[b].meterBefore);
+    let end = -Infinity;
+    for (const i of indices) {
+      const e = events[i];
+      if (e.meterBefore < end)
+        result[i] = {...e,m3:Math.max(0,e.meterAfter-end),overlapping:true};
+      end = Math.max(end,e.meterAfter);
+    }
+  }
+  return result;
+}
+
+export function orderInSeason(f, order, end = seasonEnd(f)) {
+  if (order.season !== f.startDate || order.from < f.startDate || order.to > end) return false;
+  const receipt = order.status === 'Suv olindi' ? order.receivedOn ?? order.updated : null;
+  return !receipt || (receipt >= f.startDate && receipt <= end);
+}
+export function seasonTotals(f, events, today = todayTashkent()) {
+  const list = accountedEvents(events).filter((e) => e.date <= today && e.fieldId === f.id && matches(e, f, 'season') && e.type === 'irrigation');
+  const orders = bookFor(f).orders.filter((o) => orderInSeason(f,o) && statuses.indexOf(o.status) >= 2 &&
+    (o.status !== 'Suv olindi' || (o.receivedOn ?? o.updated) <= today));
   const comparable = list.filter((e) => Number.isFinite(e.planM3) && eventVolumeM3(e, f) > 0);
   const used = list.reduce((a, e) => a + eventVolumeM3(e, f), 0);
   const received = orders.reduce((a, o) => a + (o.status === 'Suv olindi' ? (o.received ?? 0) : 0), 0);
@@ -167,10 +202,11 @@ function update(ctx, field, props) {
 export function ledger(ctx, f) {
   const b = bookFor(f),
     s = current(f);
-  const { used, approved, received, plan, actual, compared } = seasonTotals(f, ctx.events);
+  const { used, approved, received, plan, actual, compared } = seasonTotals(f, ctx.events, ctx.today);
   const limit = input('water-limit', 'Suv olish limiti, m³', s.limit ?? '');
   const kg = input('crop-kg', 'Yig‘ilgan hosil, kg', s.kg ?? '');
   const end = input('season-end', 'Mavsum yakuni', seasonEnd(f), 'date');
+  if (f.pendingSeason) end.node.max = addDays(f.pendingSeason.startDate,-1);
   const point = input('water-point', 'Suv olish nuqtasi', b.point);
   const supplier = input('water-supplier', 'Suv yetkazib beruvchi', b.supplier);
   const pump = input('pump-group', 'Umumiy nasos nomi', b.pump);
@@ -183,9 +219,12 @@ export function ledger(ctx, f) {
       !amount(limitM3) ||
       !amount(yieldKg) ||
       !isValidIsoDate(end.node.value) ||
-      end.node.value < f.startDate
+      end.node.value < f.startDate || (f.pendingSeason && end.node.value >= f.pendingSeason.startDate)
     )
       return ctx.showBanner('Sana, hosil va limitni tekshiring.');
+    const outside = b.orders.filter(o => o.season === f.startDate && !orderInSeason(f,o,end.node.value));
+    if (outside.length && !window.confirm(outside.map(o=>o.from+' – '+o.to).join(', ')+
+        ' davridagi buyurtmalar mavsumdan tashqarida. Ular saqlanadi va joriy limitdan chiqariladi. Davom etilsinmi?')) return;
     update(ctx, f, {
       point: point.node.value.trim(),
       supplier: supplier.node.value.trim(),
@@ -201,6 +240,13 @@ export function ledger(ctx, f) {
     { className: 'sec' },
     el('h2', { className: 'sec-title', text: 'Mavsum suv hisobi' }),
     el('p', { className: 'row-sub', text: f.startDate + ' – ' + seasonEnd(f) }),
+    f.pendingSeason ? el('div',{className:'form-stack'},
+      note('Kelgusi mavsum · '+f.pendingSeason.startDate+' · '+f.pendingSeason.name),
+      button('Kelgusi rejani bekor qilish',()=>{
+        if(window.confirm('Kelgusi mavsum rejasini bekor qilasizmi?')) ctx.patchField(f.id,{pendingSeason:null});
+      })) : null,
+    b.orders.some(o=>o.season===f.startDate && !orderInSeason(f,o))
+      ? note('Mavsumdan tashqaridagi buyurtma limitga kirmadi. Reja bo‘limida tekshiring.', 'warn') : null,
     line('Limit qoldig‘i', balance),
     s.limit != null && received > s.limit ? note('Olingan suv limitdan oshdi.', 'warn') : null,
     line('Tasdiqlangan / olingan', formatM3(approved) + ' / ' + formatM3(received)),
@@ -211,7 +257,7 @@ export function ledger(ctx, f) {
         e.type === 'irrigation' &&
         matches(e, f, 'season') &&
         !Number.isFinite(e.m3) &&
-        !systemFlowM3h(f),
+        !eventVolumeM3(e, f),
     )
       ? note('Sarfi noma’lum yozuvlar hajmga kiritilmadi.', 'warn')
       : null,
@@ -267,9 +313,21 @@ export function uncovered(orders, req) {
     if (!orders.some((o) => o.from <= d && d <= o.to)) missing.push(d);
   return missing;
 }
-export function requests(ctx, f, req) {
+export function remainingRequests(orders, req) {
+  const parts = [];
+  for (const day of uncovered(orders, req)) {
+    const last = parts.at(-1);
+    if (!last || addDays(last.to,1) !== day) parts.push({from:day,to:day,m3:0});
+    const part = parts.at(-1);
+    part.to = day;
+    part.m3 += req.daily?.find(item=>item.date===day)?.m3 ?? 0;
+  }
+  return parts.filter(part=>part.m3>0);
+}
+
+export function requests(ctx, f, req, copyText) {
   const b = bookFor(f),
-    ordersThisSeason = b.orders.filter((o) => o.season === f.startDate),
+    ordersThisSeason = b.orders.filter((o) => orderInSeason(f,o)),
     existing = req && overlap(ordersThisSeason, req);
   const missing = existing ? uncovered(ordersThisSeason, req) : [];
   const content = [el('h2', { className: 'sec-title', text: 'Suv buyurtmalari' })];
@@ -316,6 +374,30 @@ export function requests(ctx, f, req) {
         ),
       );
   }
+  if (existing && missing.length && f.waterSource === 'canal') {
+    const parts = remainingRequests(ordersThisSeason, req);
+    if (!parts.length) content.push(note('Qolgan kunlarga qo‘shimcha suv kerak emas.'));
+    for (const part of parts) {
+      const text = copyText?.(part) || '';
+      const fallback = el('textarea',{className:'input copy-area',hidden:true,readonly:true,'aria-label':'Qo‘shimcha ariza'});
+      fallback.value = text;
+      const order = {...part,season:f.startDate,point:b.point,supplier:b.supplier,status:statuses[0],updated:ctx.today};
+      content.push(el('div',{className:'form-stack'},
+        line(part.from+' – '+part.to,formatM3(part.m3)),
+        !b.point || !b.supplier ? button('Suv manbaini to‘ldirish',()=>ctx.navigate('field'))
+        : button('Qolgan kunlar uchun qoralama saqlash',()=>update(ctx,f,{orders:[...b.orders,order]})),
+        text ? button('Qolgan kunlar arizasini nusxalash',async()=>{
+          try {
+            await navigator.clipboard.writeText(text);
+            ctx.showBanner('Ariza nusxalandi.', 'ok');
+          } catch {
+            fallback.hidden=false;
+            fallback.focus();
+            fallback.select();
+          }
+        }) : null, fallback));
+    }
+  }
   for (const [idx, o] of [...b.orders.entries()].reverse()) {
     const stage = statuses.indexOf(o.status);
     const vol = input(
@@ -324,6 +406,16 @@ export function requests(ctx, f, req) {
       formatNum(o.approved ?? o.m3, 3),
     );
     const controls = [];
+    const owner = {...f,startDate:o.season};
+    if (!orderInSeason(owner,o)) {
+      controls.push(note('Mavsumdan tashqarida · limitga kiritilmagan.', 'warn'));
+      const target = {...o,season:f.startDate};
+      if (o.season !== f.startDate && orderInSeason(f,target) && !overlap(ordersThisSeason,target))
+        controls.push(button('Joriy mavsumga o‘tkazish',()=>{
+          if (window.confirm('Buyurtma joriy limitga o‘tkazilsinmi?'))
+            update(ctx,f,{orders:b.orders.map(row=>row===o?target:row)});
+        }));
+    }
     const receivedOn = input('received-on-' + idx, 'Suv olingan sana', ctx.today, 'date');
     receivedOn.node.max = ctx.today;
     receivedOn.node.min = o.season;
@@ -354,8 +446,8 @@ export function requests(ctx, f, req) {
             const receipt = {};
             if (stage === 2) {
               const day = receivedOn.node.value;
-              if (!isValidIsoDate(day) || day > ctx.today || day < o.season)
-                return ctx.showBanner('Qabul sanasi mavsum boshlanishidan oldin yoki kelajakda bo‘lmasin.');
+              if (!isValidIsoDate(day) || day > ctx.today || day < o.season || day > seasonEnd(owner))
+                return ctx.showBanner('Qabul sanasi mavsum doirasida bo‘lsin va bugundan oshmasin.');
               receipt.receivedOn = day;
               if (day < o.from) {
                 receipt.earlyReason = reason.node.value.trim();
@@ -439,8 +531,8 @@ export function conflicts(rows) {
         x.pump === y.pump &&
         x.start &&
         y.start &&
-        x.start < y.end &&
-        y.start < x.end
+        (x.startMs ?? Date.parse(x.start + '+05:00')) < (y.endMs ?? Date.parse(y.end + '+05:00')) &&
+        (y.startMs ?? Date.parse(y.start + '+05:00')) < (x.endMs ?? Date.parse(x.end + '+05:00'))
       ) {
         ids.add(x.id);
         ids.add(y.id);
@@ -473,7 +565,7 @@ export function fieldQueue(ctx) {
     .sort((a, b) => (a.start || a.date || 'Z').localeCompare(b.start || b.date || 'Z'));
   const clash = conflicts(
     rows.flatMap((x) =>
-      x.planned.map((d) => ({ id: x.id, pump: x.pump, start: d.runs[0]?.start, end: d.runs.at(-1)?.end })),
+      x.planned.map((d) => ({ id: x.id, pump: x.pump, start: d.runs[0]?.start, end: d.runs.at(-1)?.end, startMs:d.runs[0]?.startMs, endMs:d.runs.at(-1)?.endMs })),
     ),
   );
   return el(
@@ -500,10 +592,10 @@ export function fieldQueue(ctx) {
                   formatM3(x.volume) +
                   (x.start
                     ? ' · ' +
-                      x.start.slice(11, 16) +
+                      x.start.slice(11) +
                       ' – ' +
                       (x.end.slice(0, 10) !== x.start.slice(0, 10) ? 'ertasi ' : '') +
-                      x.end.slice(11, 16)
+                      x.end.slice(11)
                     : '')
                 : 'Yaqin sug‘orish sanasi yo‘q',
           }),
