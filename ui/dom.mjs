@@ -670,7 +670,9 @@ export function triggerDownload(filename, content, mimeType) {
 }
 
 export function escapeCsvCell(value) {
-  const str = value === null || value === undefined ? '' : String(value);
+  let str = value === null || value === undefined ? '' : String(value);
+  // A spreadsheet runs text that begins like a formula; numbers stay numbers.
+  if (typeof value === 'string' && /^[=+\-@\t\r]/.test(str)) str = `'${str}`;
   if (/[",\n\r;]/.test(str)) {
     return `"${str.replace(/"/g, '""')}"`;
   }

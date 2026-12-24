@@ -125,9 +125,9 @@ export function newSeason(f, start) {
 }
 // A planned season is a copy of the settings on the day it was planned. What the farmer corrects about the
 // place, soil or equipment afterwards belongs to that season too, unless it was set differently in the plan.
-const CARRIED = [['lat','lon'],['regionId'],['name'],['areaHa','shifts'],['soilId','soilAuto'],['stonePct'],['profile'],
+const CARRIED = [['lat','lon','regionId'],['name'],['areaHa','shifts'],['soilId','soilAuto'],['stonePct'],['profile'],
   ['layering'],['gmr'],['gwDepthM','gwSource'],['waterSource'],['startHour'],['ecw'],['salinity'],['pClass'],['kClass'],
-  ['flowM3h','emitter','eu'],['maxHoursPerDay'],['waterDays']];
+  ['flowM3h','emitter'],['eu'],['maxHoursPerDay'],['waterDays']];
 const sameSetting = (a, b, key) => {
   const norm = (v) => (v == null || v === false || (key === 'stonePct' && v === 0) ? null : v);
   return JSON.stringify(norm(a[key])) === JSON.stringify(norm(b[key]));

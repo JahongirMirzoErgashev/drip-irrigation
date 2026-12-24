@@ -243,6 +243,7 @@ export function renderHistory(container, ctx) {
       ctx.keepOpen?.(Boolean(file));
       if (!file) return;
       try {
+        if (file.size > 10 * 1024 * 1024) throw new Error('too_big');
         let baseline = ctx.backupBaseline();
         const text = await file.text();
         if (request !== selection) return;
@@ -259,6 +260,9 @@ export function renderHistory(container, ctx) {
         importConfirmSlot.appendChild(
           el('div', { className: 'note is-warn' },
             el('p', { text: `Zaxirada ${check.fields.length} ta dala va ${check.events.length} ta yozuv bor. Tiklash hozirgi ma’lumotlarni almashtiradi.` }),
+            check.fields.some((f) => f.satellite === true)
+              ? el('p', { text: 'Zaxirada yo‘ldosh tahlili yoqilgan dala bor: uning aniq joyi Microsoft xizmatiga yuboriladi. Istamasangiz, tiklagach «Dala» bo‘limida o‘chiring.' })
+              : null,
             el('div', { className: 'btn-row' },
               el('button', {
                 type: 'button',

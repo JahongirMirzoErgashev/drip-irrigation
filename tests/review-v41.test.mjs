@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildModel } from '../ui/model.mjs';
 import { carryToPending } from '../ui/ledger.mjs';
+import { escapeCsvCell } from '../ui/dom.mjs';
 
 const start = '2026-04-10';
 const base = { id:'q', name:'Dala', lat:40.78, lon:72.34, regionId:'andijon', cropId:'cotton', soilId:'silt_loam',
@@ -36,4 +37,20 @@ test('Faqat soat yozilgan eski sug‘orish to‘liq sug‘orish deb olinmaydi', 
   const run = {id:'i',fieldId:'q',type:'irrigation',date:'2026-07-14',hours:1};
   assert.ok(Math.abs(need([run]) - need([{...run,m3:20}])) < 1e-6);
   assert.ok(need([run]) > need([{...run,hours:24}]));
+});
+
+test('v42: samaradorlik, sarf va joy hududi rejaga to‘g‘ri o‘tadi', () => {
+  const now = { ...planned, eu:0.85, pendingSeason:{ ...next, eu:0.9 } };
+  const p = carryToPending(now, { ...now, flowM3h:30 }).pendingSeason;
+  assert.deepEqual([p.flowM3h, p.eu], [30, 0.9]);
+  const other = { ...planned, pendingSeason:{ ...next, lat:40.7, lon:72.2 } };
+  const q = carryToPending(other, { ...other, lat:41, lon:71.67, regionId:'namangan' }).pendingSeason;
+  assert.deepEqual([q.lat, q.lon, q.regionId], [40.7, 72.2, 'andijon']);
+});
+
+test('v42: CSV katagidagi matn formula bo‘lib ishlamaydi, son o‘zgarmaydi', () => {
+  assert.equal(escapeCsvCell('=1+1'), "'=1+1");
+  assert.equal(escapeCsvCell('@x;y'), `"'@x;y"`);
+  assert.equal(escapeCsvCell(-2.5), '-2.5');
+  assert.equal(escapeCsvCell('A-2'), 'A-2');
 });

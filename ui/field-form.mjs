@@ -42,9 +42,14 @@ export function renderFieldForm(container, ctx, options = {}) {
   clear(container);
   if (typeof ctx.keepOpen === 'function') ctx.keepOpen(true);
 
-  const editingField = options.fieldId
+  const storedField = options.fieldId
     ? ctx.fields.find((f) => f.id === options.fieldId) || null
     : null;
+  // Changing a planned season starts from the plan; the field itself stays as it is until that season begins.
+  const editingPlan = Boolean(options.planned && storedField?.pendingSeason);
+  const editingField = editingPlan
+    ? { ...storedField, ...storedField.pendingSeason, id: storedField.id, boundary: null }
+    : storedField;
   const isEdit = Boolean(editingField);
 
   const regions = Array.isArray(ctx.regions) ? ctx.regions : [];
@@ -71,7 +76,7 @@ export function renderFieldForm(container, ctx, options = {}) {
       'section',
       { className: 'sec sec-decision tone-accent' },
       el('div', { className: 'gauge-header' },
-        el('h1', { className: 'sec-title', text: isEdit ? 'Dalani tahrirlash' : 'Yangi dala' }),
+        el('h1', { className: 'sec-title', text: editingPlan ? 'Kelgusi mavsum rejasi' : isEdit ? 'Dalani tahrirlash' : 'Yangi dala' }),
         el('button', { type: 'button', className: 'btn', text: 'Bekor qilish', onClick: () => exitForm(isEdit ? 'field' : 'today') })
       )
     )
@@ -166,7 +171,7 @@ export function renderFieldForm(container, ctx, options = {}) {
   const seasonMode=el('select',{id:'f-season-mode'},
     el('option',{value:'correct',text:'Sanani tuzatish · hisobni saqlash'}),
     el('option',{value:'new',text:'Yangi mavsum boshlash'}));
-  if(isEdit && options.focusSection==='field-start') seasonMode.value='new';
+  if(isEdit && (editingPlan || options.focusSection==='field-start')) seasonMode.value='new';
   let areaUnit = 'ha';
   const areaInput = el('input', {
     id: 'f-area',
@@ -758,7 +763,7 @@ export function renderFieldForm(container, ctx, options = {}) {
       el('div', { className: 'field-group' }, el('label', { for: 'f-region', text: 'Viloyat' }), regionSelect, gpsBtn, coordNote, coords.node),
       el('div', { className: 'field-group' }, el('label', { for: 'f-crop', text: 'Ekin' }), cropSelect),
       el('div', { className: 'field-group' }, startLabel, startInput),
-      isEdit?el('div',{className:'field-group'},el('label',{for:'f-season-mode',text:'Ekish sanasi o‘zgarganda'}),seasonMode,
+      isEdit && !editingPlan?el('div',{className:'field-group'},el('label',{for:'f-season-mode',text:'Ekish sanasi o‘zgarganda'}),seasonMode,
         el('p',{className:'field-hint',text:'Sanani tuzatishda limit, hosil va buyurtmalar saqlanadi. Yangi mavsum alohida hisob ochadi.'})):null,
       el('div', { className: 'field-group' },
         el('span', { className: 'group-title', text: 'Maydon birligi' }),
@@ -1045,7 +1050,7 @@ export function renderFieldForm(container, ctx, options = {}) {
         };
 
         if(isEdit && seasonMode.value==='new'){
-          if(saved.startDate<=editingField.startDate)return showErr('Yangi mavsum uchun keyinroq sanani tanlang.',secBasic);
+          if(saved.startDate<=storedField.startDate)return showErr('Yangi mavsum uchun keyinroq sanani tanlang.',secBasic);
           const future = saved.startDate > ctx.today;
           const message = future
             ? 'Joriy mavsum saqlanadi. '+saved.startDate+' dan yangi mavsumni boshlash rejalashtirilsinmi?'

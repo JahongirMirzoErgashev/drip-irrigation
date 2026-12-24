@@ -1250,7 +1250,7 @@ function renderOffSeason(ctx, field, crop, stage, dataTimeText) {
           type: 'button',
           className: 'btn btn-secondary btn-block',
           text: plan ? 'Kelgusi mavsumni o‘zgartirish' : 'Yangi mavsum sanasini kiritish',
-          onClick: () => ctx.editField(field.id, 'field-start'),
+          onClick: () => ctx.editField(field.id, 'field-start', { planned: Boolean(plan) }),
         })
       : null,
     el('p', {

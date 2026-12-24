@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'tomchi:' + new URL('./', self.location.href).pathname + ':';
-const CACHE_NAME = CACHE_PREFIX + 'tomchi-v41';
+const CACHE_NAME = CACHE_PREFIX + 'tomchi-v42';
 
 const PRECACHE_URLS = [
   './',

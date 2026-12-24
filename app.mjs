@@ -483,6 +483,12 @@ function fieldRevision(field) {
   return Number.isFinite(time) ? time : -Infinity;
 }
 
+// The box gets overlapping meter readings with the shared part taken off; a stored record keeps its full reading.
+function wholeReading({ overlapping, ...event }) {
+  return event.type === 'irrigation' && event.meterAfter > event.meterBefore
+    ? { ...event, m3: event.meterAfter - event.meterBefore } : event;
+}
+
 function mergeSyncReply(data, reply) {
   const deletedFields = new Set([...data.deleted.fields, ...(reply.deletedFieldIds ?? [])]);
   const deletedEvents = new Set([...data.deleted.events, ...(reply.deletedEventIds ?? [])]);
@@ -491,8 +497,12 @@ function mergeSyncReply(data, reply) {
     if (typeof field?.id !== 'string' || !field.id || deletedFields.has(field.id)) continue;
     const local = fields.get(field.id);
     if (!local || fieldRevision(field) > fieldRevision(local)) {
-      const merged = {...local,...stripComputed(field)};
-      if (isValidIsoDate(field.seasonEnd) && field.seasonEnd >= field.startDate) {
+      // These stay on the phone: a reply must never switch on satellite sharing or replace the farmer's book.
+      const {book:_book,boundary:_boundary,satellite:_satellite,pendingSeason:_plan,...incoming} = stripComputed(field);
+      const merged = {...local,...incoming};
+      // A planned season cuts the current one short for the box; that is not the end the farmer has set.
+      const known = local?.startDate === field.startDate && field.seasonEnd === seasonEnd(local);
+      if (!known && isValidIsoDate(field.seasonEnd) && field.seasonEnd >= field.startDate) {
         const book = merged.book ?? {seasons:[],orders:[],supplier:'',point:'',pump:''};
         const current = book.seasons.find(s=>s.start===field.startDate);
         merged.book = {...book,seasons:[...book.seasons.filter(s=>s!==current),{...current,start:field.startDate,end:field.seasonEnd}]};
@@ -507,7 +517,7 @@ function mergeSyncReply(data, reply) {
     .map((event) => [event.id, event]));
   for (const event of engineEvents(reply.newEvents)) {
     if (!fields.has(event.fieldId) || deletedEvents.has(event.id) || events.has(event.id)) continue;
-    events.set(event.id, event);
+    events.set(event.id, wholeReading(event));
   }
   return {
     fields: [...fields.values()],
@@ -715,12 +725,12 @@ function goToNewField() {
   navigate('field-new');
 }
 
-function editField(fieldId, section = null) {
+function editField(fieldId, section = null, { planned = false } = {}) {
   if (state.isDemo) {
     showBanner('Namuna dalani tahrirlab bo‘lmaydi — o‘z dalangizni qo‘shing.', 'info');
     return;
   }
-  navigate('field-edit', { fieldId, focusSection: section });
+  navigate('field-edit', { fieldId, focusSection: section, planned });
 }
 
 function stampField(field, previous) {
@@ -790,8 +800,8 @@ function saveField(rawField, isNew, initialEvent = null, mode='correct',original
 function activateDueSeasons() {
   const today = todayTashkent();
   const due = field => field.pendingSeason && field.pendingSeason.startDate <= today;
-  if (!state.fields.some(due)) return;
-  if (changeDataset(data => {
+  if (!state.fields.some(due)) return false;
+  const started = changeDataset(data => {
     for (const [i, previous] of data.fields.entries()) {
       if (!due(previous)) continue;
       const next = previous.pendingSeason;
@@ -803,7 +813,9 @@ function activateDueSeasons() {
       addAnchor(data,field);
     }
     return true;
-  })) scheduleSync({force:true});
+  });
+  if (started) scheduleSync({force:true});
+  return started;
 }
 
 function patchField(id, props, original) {
@@ -896,6 +908,13 @@ function deleteEvent(eventId) {
   return true;
 }
 
+function fingerprint({ fields, events }) {
+  let hash = 0;
+  const text = JSON.stringify([fields, events]);
+  for (let i = 0; i < text.length; i++) hash = (Math.imul(hash, 31) + text.charCodeAt(i)) | 0;
+  return `${text.length}:${hash}`;
+}
+
 function restoreBackup(fields, events, baseline) {
   if (!changeDataset((data) => {
     if (JSON.stringify(data) !== baseline) {
@@ -903,7 +922,10 @@ function restoreBackup(fields, events, baseline) {
       return false;
     }
     try {
-      localStorage.setItem('tomchi.beforeRestore', JSON.stringify(buildBackupPayload(data)));
+      // Restoring again with nothing new in between must not replace the copy that still has the farmer's records.
+      if (!localStorage.getItem('tomchi.beforeRestore') || localStorage.getItem('tomchi.afterRestore') !== fingerprint(data)) {
+        localStorage.setItem('tomchi.beforeRestore', JSON.stringify(buildBackupPayload(data)));
+      }
     } catch {
       showBanner('Qaytish nusxasini saqlab bo‘lmadi. Tiklash bekor qilindi.', 'error');
       return false;
@@ -912,9 +934,11 @@ function restoreBackup(fields, events, baseline) {
       field.id, data.deleted.fields.includes(field.id) ? makeId('f') : field.id,
     ]));
     // Newer than what is here now, or the pump box would send that version back.
-    const nextFields = fields.map((field) => stampField({ ...field, id: fieldIds.get(field.id) },
+    const nextFields = fields.map((field) => stampField({ ...field, id: fieldIds.get(field.id),
+      ...(field.pendingSeason ? { pendingSeason: { ...field.pendingSeason, id: fieldIds.get(field.id) } } : {}) },
       [field, ...data.fields.filter((current) => current.id === field.id)]
-        .reduce((a, b) => (fieldRevision(b) > fieldRevision(a) ? b : a))));
+        .filter((item) => fieldRevision(item) <= Date.now() + 24 * 60 * 60 * 1000)
+        .reduce((a, b) => (fieldRevision(b) > fieldRevision(a) ? b : a), {})));
     const nextEvents = events.map((event) => {
       const fieldId = fieldIds.get(event.fieldId);
       const renewId = fieldId !== event.fieldId || data.deleted.events.includes(event.id);
@@ -937,6 +961,7 @@ function restoreBackup(fields, events, baseline) {
   }, baseline)) return false;
 
   activateDueSeasons();
+  try { localStorage.setItem('tomchi.afterRestore', fingerprint(readDataset())); } catch { /* the next restore makes a new copy */ }
   state.activeFieldId = state.fields[0]?.id ?? null;
   saveActiveFieldId(state.activeFieldId);
   rebuildModel();
@@ -1175,9 +1200,10 @@ function registerServiceWorker() {
 
 async function checkFreshnessAndRefresh() {
   const nowToday = todayTashkent();
-  if (nowToday !== state.lastToday) {
+  // Also on later checks of the same day: the first try may have failed on a full phone.
+  const started = !state.isDemo && activateDueSeasons();
+  if (started || nowToday !== state.lastToday) {
     state.lastToday = nowToday;
-    activateDueSeasons();
     rebuildModel();
     if (!state.keepOpen) render();
     else state.renderPending = true;
