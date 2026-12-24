@@ -123,6 +123,26 @@ export function newSeason(f, start) {
   seasons.push(b.seasons.find((x) => x.start === start) || { start });
   return { ...b, seasons };
 }
+// A planned season is a copy of the settings on the day it was planned. What the farmer corrects about the
+// place, soil or equipment afterwards belongs to that season too, unless it was set differently in the plan.
+const CARRIED = [['lat','lon'],['regionId'],['name'],['areaHa','shifts'],['soilId','soilAuto'],['stonePct'],['profile'],
+  ['layering'],['gmr'],['gwDepthM','gwSource'],['waterSource'],['startHour'],['ecw'],['salinity'],['pClass'],['kClass'],
+  ['flowM3h','emitter','eu'],['maxHoursPerDay'],['waterDays']];
+const sameSetting = (a, b, key) => {
+  const norm = (v) => (v == null || v === false || (key === 'stonePct' && v === 0) ? null : v);
+  return JSON.stringify(norm(a[key])) === JSON.stringify(norm(b[key]));
+};
+export function carryToPending(previous, field) {
+  const plan = field?.pendingSeason;
+  if (!previous || !plan) return field;
+  const changed = {};
+  for (const group of CARRIED) {
+    if (group.every((key) => sameSetting(previous, field, key))) continue;
+    if (group.every((key) => sameSetting(previous, plan, key)))
+      for (const key of group) changed[key] = field[key] ?? null;
+  }
+  return Object.keys(changed).length ? { ...field, pendingSeason: { ...plan, ...changed } } : field;
+}
 export const matches = (e, f, period) =>
   period === 'all' ||
   (period === 'season' ? e.date >= f.startDate && e.date <= seasonEnd(f) : e.date.slice(0, 4) === period);

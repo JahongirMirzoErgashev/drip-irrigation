@@ -556,8 +556,9 @@ function applyDayEvents(dayEvents, initialDrStart, soil, effRootM, stoneFactor, 
 
 // B24: a run logged only in hours while the flow is unknown. From an hour on it is taken as a full watering:
 // counting it as nothing would ask for the same water again. A shorter one is a flush or a test.
+// With a known flow the hours are an estimate for the soil balance; season totals still leave it out.
 const UNKNOWN_RUN_REFILLS_H = 1;
-const isUnknownAmount = (ev, flow) => (ev.m3 ?? null) === null && (ev.unknownVolume || flow == null);
+const isUnknownAmount = (ev, flow) => (ev.m3 ?? null) === null && flow == null;
 
 function addUnique(arr, code) {
   if (!arr.includes(code)) {
@@ -1076,7 +1077,7 @@ function resumeCottonSplit({ params, events, flow, stopFrom, rainReference }) {
   for (const event of events) {
     if (event.type !== 'irrigation') continue;
     const start = event.startedOn ?? event.date;
-    const m3 = event.m3 ?? event.hours * (event.unknownVolume ? 0 : flow ?? 0);
+    const m3 = event.m3 ?? event.hours * (flow ?? 0);
     if (m3 > 0 && start >= field.startDate) {
       deliveredByStart.set(start, (deliveredByStart.get(start) ?? 0) + m3);
     }
@@ -1208,7 +1209,7 @@ export function recommend(params) {
   const todayRow = rows[todayWeatherIdx];
   // B22: a test start or a run cut short after minutes is not today's irrigation; what it gave stays in the balance.
   const startedToday = irrigationEvents.filter((e) => (e.startedOn ?? e.date) === today);
-  const startedTodayM3 = startedToday.reduce((sum, e) => sum + (e.m3 ?? e.hours * (e.unknownVolume ? 0 : flow ?? 0)), 0);
+  const startedTodayM3 = startedToday.reduce((sum, e) => sum + (e.m3 ?? e.hours * (flow ?? 0)), 0);
   // What the soil still lacks tonight plus what today's runs gave: the whole need of the day, dawn tails already subtracted.
   const needTodayM3 = startedTodayM3 + (todayRow.drEnd * 10 * field.areaHa) / (eu * (1 - lr));
   const dayCapacityM3 = isPositiveFlow(flow) ? flow * (field.maxHoursPerDay ?? 24) : Infinity;
@@ -1266,7 +1267,7 @@ export function recommend(params) {
     diffDays(lastCheckedMoistureDate, today) >= 0 &&
     diffDays(lastCheckedMoistureDate, today) <= 14;
   const guessedSinceCheck = irrigationEvents.some((e) =>
-    isUnknownAmount(e, flow) && e.hours >= UNKNOWN_RUN_REFILLS_H && (!lastCheck || e.date > lastCheck.date
+    (e.unknownVolume || isUnknownAmount(e, flow)) && e.hours >= UNKNOWN_RUN_REFILLS_H && (!lastCheck || e.date > lastCheck.date
       || (e.date === lastCheck.date && pastAndTodayEvents.indexOf(e) > pastAndTodayEvents.indexOf(lastCheck))));
   if (!hasRecentMoisture || guessedSinceCheck) {
     confidenceScore -= 25;

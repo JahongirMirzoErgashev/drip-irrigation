@@ -1223,23 +1223,25 @@ function renderWeather(ctx, field) {
 function renderOffSeason(ctx, field, crop, stage, dataTimeText) {
   const before = stage === 'before';
   const sowing = crop?.perennial ? null : ctx.model?.sowing;
-  let nextDate = before ? field.startDate : sowing?.typicalFrom;
-  if (!before && crop && (!nextDate || sowing.typicalTo < ctx.today)) {
+  const plan = before ? null : field.pendingSeason;
+  let nextDate = before ? field.startDate : plan?.startDate ?? sowing?.typicalFrom;
+  if (!before && !plan && crop && (!nextDate || sowing.typicalTo < ctx.today)) {
     const year = Number(ctx.today.slice(0, 4));
     const thisYear = `${year}-${crop.defaultStart}`;
     nextDate = thisYear > ctx.today ? thisYear : `${year + 1}-${crop.defaultStart}`;
   }
   const dateLabel = crop?.perennial
-    ? before ? 'Kurtak yozish sanasi' : 'Keyingi kurtak yozish taxmini'
-    : before ? 'Ekish sanasi' : 'Keyingi ekish taxmini';
+    ? before || plan ? 'Kurtak yozish sanasi' : 'Keyingi kurtak yozish taxmini'
+    : before || plan ? 'Ekish sanasi' : 'Keyingi ekish taxmini';
   const saline = ['light', 'medium', 'strong'].includes(field.salinity);
 
   return el(
     'section',
     { className: 'sec sec-decision tone-ok' },
     el('div', { className: 'decision-symbol' }, icon('calendar')),
-    el('h1', { className: 'sec-title', text: before ? 'Mavsum boshlanmagan' : 'Mavsum tugagan' }),
+    el('h1', { className: 'sec-title', text: before ? 'Mavsum boshlanmagan' : plan ? 'Kelgusi mavsum rejalashtirildi' : 'Mavsum tugagan' }),
     el('p', { className: 'row-sub', text: dataTimeText }),
+    plan ? el('p', { text: `Ekin: ${CROPS[plan.cropId]?.nameUz ?? '—'}.` }) : null,
     isValidIsoDate(nextDate) ? el('p', { text: `${dateLabel}: ${formatDateFullUz(nextDate)}.` }) : null,
     el('p', { text: before ? 'Ekishdan oldin tuproq namligini tekshiring.' : 'Tuproq holatini tekshirib, dalani keyingi mavsumga tayyorlang.' }),
     saline ? el('p', { className: 'note is-warn', text: 'Qishki sho‘r yuvish muddatini va suv me’yorini mahalliy suv mutaxassisi bilan aniqlang.' }) : null,
@@ -1247,7 +1249,7 @@ function renderOffSeason(ctx, field, crop, stage, dataTimeText) {
       ? el('button', {
           type: 'button',
           className: 'btn btn-secondary btn-block',
-          text: 'Yangi mavsum sanasini kiritish',
+          text: plan ? 'Kelgusi mavsumni o‘zgartirish' : 'Yangi mavsum sanasini kiritish',
           onClick: () => ctx.editField(field.id, 'field-start'),
         })
       : null,

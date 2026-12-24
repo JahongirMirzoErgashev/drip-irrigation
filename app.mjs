@@ -1,5 +1,5 @@
 import {shapeKey} from './ui/boundary.mjs';
-import {fieldQueue,newSeason,correctSeason,readingsOverlap,seasonEnd} from './ui/ledger.mjs';
+import {carryToPending,fieldQueue,newSeason,correctSeason,readingsOverlap,seasonEnd} from './ui/ledger.mjs';
 import { diffDays } from './engine/index.mjs';
 import { initLookControls } from './ui/look.mjs';
 import {
@@ -499,7 +499,7 @@ function mergeSyncReply(data, reply) {
       }
       if (merged.pendingSeason?.startDate <= merged.startDate) delete merged.pendingSeason;
       if (local && (local.lat!==field.lat||local.lon!==field.lon)) Object.assign(merged,{boundary:null,satellite:false});
-      fields.set(field.id, merged);
+      fields.set(field.id, carryToPending(local, merged));
     }
   }
   const events = new Map(data.events
@@ -765,7 +765,7 @@ function saveField(rawField, isNew, initialEvent = null, mode='correct',original
         return false;
       }
     }
-    const field = stampField({...previous,...rawField,...seasonChange,...(moved?{boundary:null,satellite:false}:{})}, previous);
+    const field = stampField(carryToPending(previous,{...previous,...rawField,...seasonChange,...(moved?{boundary:null,satellite:false}:{})}), previous);
     if (isNew) {
       data.fields.push(field);
       if (initialEvent) data.events.push({ ...initialEvent, id: makeId('ev'), fieldId: field.id });
@@ -813,7 +813,7 @@ function patchField(id, props, original) {
     if (index < 0) return false;
     const field = data.fields[index];
     if(staleEdit(field,original))return false;
-    data.fields[index] = stampField({ ...field, ...props, id }, field);
+    data.fields[index] = stampField(carryToPending(field, { ...field, ...props, id }), field);
     return true;
   })) return false;
   rebuildModel();
