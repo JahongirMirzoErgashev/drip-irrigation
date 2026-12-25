@@ -5,6 +5,7 @@ import {
   formatNum,
   parseDecimal,
   isValidIsoDate,
+  formatDateFullUz,
   formatDateUz,
   todayTashkent,
 } from './dom.mjs';
@@ -122,6 +123,18 @@ export function newSeason(f, start) {
   seasons.push({ ...s, end: seasonEnd(f) });
   seasons.push(b.seasons.find((x) => x.start === start) || { start });
   return { ...b, seasons };
+}
+/** The field as it is once its planned season begins. */
+export function startedSeason(previous) {
+  const next = previous.pendingSeason;
+  const moved = previous.lat !== next.lat || previous.lon !== next.lon;
+  return { ...previous, ...next, id: previous.id, book: newSeason(previous, next.startDate), pendingSeason: null,
+    ...(moved ? { boundary: null, satellite: false } : {}) };
+}
+/** Records of this window that a save from another window, made at the same moment, has overwritten. */
+export function keepLost(data, mine) {
+  const known = new Set([...data.events.map((e) => e.id), ...data.deleted.events]);
+  return mine.filter((e) => !known.has(e.id) && data.fields.some((f) => f.id === e.fieldId));
 }
 // A planned season is a copy of the settings on the day it was planned. What the farmer corrects about the
 // place, soil or equipment afterwards belongs to that season too, unless it was set differently in the plan.
@@ -259,9 +272,9 @@ export function ledger(ctx, f) {
     'section',
     { className: 'sec' },
     el('h2', { className: 'sec-title', text: 'Mavsum suv hisobi' }),
-    el('p', { className: 'row-sub', text: f.startDate + ' – ' + seasonEnd(f) }),
+    el('p', { className: 'row-sub', text: formatDateFullUz(f.startDate) + ' – ' + formatDateFullUz(seasonEnd(f)) }),
     f.pendingSeason ? el('div',{className:'form-stack'},
-      note('Kelgusi mavsum · '+f.pendingSeason.startDate+' · '+f.pendingSeason.name),
+      note('Kelgusi mavsum: '+formatDateUz(f.pendingSeason.startDate)+' · '+f.pendingSeason.name),
       button('Kelgusi rejani bekor qilish',()=>{
         if(window.confirm('Kelgusi mavsum rejasini bekor qilasizmi?')) ctx.patchField(f.id,{pendingSeason:null});
       })) : null,

@@ -12,7 +12,7 @@ import {
 import { prepareExport, parseAndValidateBackup } from './storage.mjs';
 
 import {matches,eventVolumeM3,eventHours,accountedEvents} from './ledger.mjs';
-import {formatM3,taskLabel} from './dom.mjs';
+import {navList,formatDateUz,formatM3,pageHead,taskLabel} from './dom.mjs';
 
 function buildCsv(events, fieldMap) {
   const header = ['sana', 'dala', 'tur', 'manba', 'hajm_m3', 'soat', 'yomgir_mm', 'izoh', 'reja_m3', 'farq_m3', 'oldingi_m3','keyingi_m3','hisoblagich'];
@@ -116,14 +116,10 @@ export function renderHistory(container, ctx) {
       const field = fieldMap.get(e.fieldId);
       let title = 'Yozuv';
       let detail = '';
-      let badgeCls = 'is-muted';
-      let badgeText = 'Yozuv';
 
       if (e.type === 'irrigation') {
         const m3 = eventVolumeM3(e, field);
         title = 'Sug‘orish';
-        badgeCls = 'is-info';
-        badgeText = e.source === 'bridge' ? 'Nasos' : 'Suv';
         const parts = [];
         if (m3 > 0) parts.push(formatM3(m3));
         else if (eventHours(e)!=null) parts.push('Hajm noma’lum · jamiga kiritilmagan');
@@ -136,31 +132,24 @@ export function renderHistory(container, ctx) {
         detail = parts.join(' · ');
       } else if (e.type === 'moisture') {
         title = 'Tuproq tekshiruvi';
-        badgeCls = 'is-ok';
-        badgeText = 'Tuproq';
         const base = e.level ? (MOISTURE_BY_ID[e.level]?.label || e.level) : `${formatNum(e.vwcPct, 1)}%`;
         detail = e.assumed ? `${base} (taxminiy)` : base;
       } else if (e.type === 'rain') {
         title = 'Yomg‘ir o‘lchovi';
-        badgeCls = 'is-info';
-        badgeText = 'Yomg‘ir';
         detail = Number.isFinite(e.mm) ? `${formatNum(e.mm, 1)} mm` : '';
       } else if (e.type === 'stage') {
         title = 'Bosqich belgisi';
-        badgeCls = 'is-muted';
-        badgeText = 'Bosqich';
         detail = STAGE_UZ[e.stage] || e.stage || '';
       } else if (e.type === 'task') {
         title = 'Bajarilgan ish';
-        badgeCls = 'is-ok';
-        badgeText = 'Ish';
         detail = taskLabel(e);
       }
 
       const confirmSlot = el('div');
       const delBtn = el('button', {
         type: 'button',
-        className: 'btn btn-danger',
+        className: 'btn btn-quiet is-danger',
+        'aria-label': `O‘chirish: ${title}, ${formatDateUz(e.date)}`,
         text: 'O‘chirish',
         onClick: () => {
           clear(confirmSlot);
@@ -189,11 +178,10 @@ export function renderHistory(container, ctx) {
               detail ? el('span', { className: 'row-sub num', text: detail }) : null
             ),
             el('div', { className: 'pill-row' },
-              el('span', { className: `pill ${badgeCls}`, text: badgeText }),
-              e.type === 'moisture' && e.assumed ? el('span', { className: 'pill is-warn', text: 'taxminiy' }) : null
+              e.source === 'bridge' ? el('span', { className: 'pill is-info', text: 'Nasos' }) : null,
+              delBtn
             )
           ),
-          delBtn,
           confirmSlot
         )
       );
@@ -202,16 +190,13 @@ export function renderHistory(container, ctx) {
   }
 
   wrap.appendChild(
-    el('section', { className: 'sec sec-decision tone-accent' },
-      el('div', { className: 'gauge-header' },
-        el('h1', { className: 'sec-title', text: 'Tarix' }),
-        el('button', { type: 'button', className: 'btn', text: 'Dala', onClick: () => ctx.navigate('field') })
-      ),
+    el('div', { className: 'view' },
+      pageHead('Tarix'),
       isDemo
         ? el('p', { className: 'note is-warn', text: 'Namuna rejimi — yozuvlar vaqtinchalik.' })
-        : ctx.fields.length > 0
-          ? el('div', { className: 'field-group' },
-              el('label', { for: 'hist-field-filter', text: 'Dala bo‘yicha' }),
+        : ctx.fields.length > 1
+          ? el('div', { className: 'sec field-group' },
+              el('label', { for: 'hist-field-filter', text: 'Dala' }),
               el('select', { id: 'hist-field-filter', onChange: (ev) => { filterFieldId = ev.target.value; renderEntries(); } },
                 el('option', { value: 'all', selected: filterFieldId === 'all', text: 'Barcha dalalar' }),
                 ctx.fields.map((f) => el('option', { value: f.id, selected: filterFieldId === f.id, text: f.name }))
@@ -230,8 +215,37 @@ export function renderHistory(container, ctx) {
   wrap.appendChild(listSlot);
 
   if (!isDemo) {
+    csvBtn = el('button', {
+      type: 'button',
+      className: 'btn btn-block',
+      disabled: currentEvents().length === 0,
+      text: 'Tanlangan yozuvlarni yuklash (CSV)',
+      onClick: () => {
+        const csv = buildCsv(filtered(), fieldMap);
+        triggerDownload(`tomchi-${(fieldMap.get(filterFieldId)?.name||'barcha').replace(/[^a-z0-9_-]/gi,'-')}-${period}-${ctx.today}.csv`, csv, 'text/csv;charset=utf-8');
+        ctx.showBanner('CSV jadval yuklab olindi.', 'ok');
+      },
+    });
+    wrap.appendChild(el('details', { className: 'fold' },
+      el('summary', { text: 'Excel uchun yuklab olish' }),
+      el('div', { className: 'fold-body' }, csvBtn,
+        el('button',{className:'btn btn-block',text:'Barcha dalalar va davrlar (CSV)',disabled:!currentEvents().length,onClick:()=>triggerDownload('tomchi-barcha-'+ctx.today+'.csv',buildCsv(currentEvents(),fieldMap),'text/csv;charset=utf-8')}))));
+    wrap.appendChild(navList([{ icon: 'save', tone: 'water', label: 'Zaxira nusxa', sub: 'Telefon almashsa, hammasini qaytarish uchun', onClick: () => ctx.navigate('backup') }]));
+  }
+
+  container.appendChild(wrap);
+  renderEntries();
+}
+
+/** Backup file: save everything, or put a saved copy back. */
+export function renderBackup(container, ctx) {
+  clear(container);
+  const wrap = el('div', { className: 'view' }, pageHead('Zaxira nusxa'));
+  if (ctx.isDemo) {
+    wrap.appendChild(el('p', { className: 'note is-warn', text: 'Namuna rejimida zaxira olinmaydi. Avval namunadan chiqing.' }));
+  } else {
     const importMsg = el('p', { className: 'field-hint', hidden: true });
-    const fileInput = el('input', { id: 'backup-file-input', type: 'file', accept: '.json,application/json', className: 'file-input' });
+    const fileInput = el('input', { id: 'backup-file-input', type: 'file', accept: '.json,application/json', className: 'file-hidden' });
     const importConfirmSlot = el('div');
 
     let selection = 0;
@@ -307,67 +321,51 @@ export function renderHistory(container, ctx) {
     function backupStatus(){
       let stamp;
       try {stamp=localStorage.getItem('tomchi.lastBackup');} catch {}
-      lastBackup.textContent=(stamp?'Oxirgi zaxira yuklash so‘rovi · '+stamp:'Hali zaxira yuklanmagan.')+' Telefonni almashtirishdan oldin barcha dalalarni JSON faylga saqlang. Yangi telefonda shu yerda faylni tanlang va tiklashni tasdiqlang.';
+      lastBackup.textContent=stamp?'Oxirgi zaxira: '+formatDateFullUz(stamp)+'.':'Hali zaxira olinmagan.';
     }
     backupStatus();
-    csvBtn = el('button', {
-      type: 'button',
-      className: 'btn btn-secondary btn-block',
-      disabled: currentEvents().length === 0,
-      text: 'Tanlangan yozuvlarni yuklash (CSV)',
-      onClick: () => {
-        const csv = buildCsv(filtered(), fieldMap);
-        triggerDownload(`tomchi-${(fieldMap.get(filterFieldId)?.name||'barcha').replace(/[^a-z0-9_-]/gi,'-')}-${period}-${ctx.today}.csv`, csv, 'text/csv;charset=utf-8');
-        ctx.showBanner('CSV jadval yuklab olindi.', 'ok');
-      },
+    const chosen = el('p', { className: 'field-hint', text: 'Fayl nomi «tomchi-zaxira» bilan boshlanadi.' });
+    fileInput.addEventListener('change', () => {
+      if (fileInput.files?.[0]) chosen.textContent = `Tanlangan fayl: ${fileInput.files[0].name}`;
     });
-
-    wrap.appendChild(
-      el('section', { className: 'sec' },
-        el('h2', { className: 'sec-title', text: 'Yuklab olish va zaxira' }),
-        el('div', { className: 'btn-stack' },
-          csvBtn,
-          el('button',{className:'btn btn-block',text:'Barcha dalalar va davrlar (CSV)',disabled:!currentEvents().length,onClick:()=>triggerDownload('tomchi-barcha-'+ctx.today+'.csv',buildCsv(currentEvents(),fieldMap),'text/csv;charset=utf-8')}),
-          lastBackup,
-          el('button',{className:'btn btn-block',text:'Oxirgi tiklashdan oldingi nusxani olish',onClick:()=>{
-            let raw;
-            try { raw = localStorage.getItem('tomchi.beforeRestore'); }
-            catch { return ctx.showBanner('Qurilmadagi nusxani o‘qib bo‘lmadi.', 'error'); }
-            if (!raw) return ctx.showBanner('Bu qurilmada hali zaxiradan tiklanmagan.');
-            triggerDownload('tomchi-avvalgi.json',raw,'application/json');
-          }}),
-          el('button', {
-            type: 'button',
-            className: 'btn btn-block',
-            text: 'Zaxira nusxa saqlash (JSON)',
-            onClick: () => {
-              const snapshot = JSON.parse(ctx.backupBaseline());
-              if (!snapshot) return;
-              const check = prepareExport(snapshot,ctx.regions,ctx.today);
-              if (!check.ok) {
-                ctx.showBanner('Zaxira tekshiruvdan o‘tmadi. '+check.error, 'error');
-                if (window.confirm(check.error+' Tuzatish uchun xom ma’lumotni yuklaysizmi?'))
-                  triggerDownload('tomchi-tekshirish-'+ctx.today+'.json',check.json,'application/json');
-                return;
-              }
-              triggerDownload(`tomchi-zaxira-${ctx.today}.json`, check.json, 'application/json;charset=utf-8');
-              try {localStorage.setItem('tomchi.lastBackup',ctx.today);} catch {}
-            backupStatus();
-            ctx.showBanner('Zaxira fayli yuklab olindi.', 'ok');
-            },
-          })
-        ),
-        el('hr', { className: 'divider' }),
-        el('div', { className: 'field-group' },
-          el('label', { for: 'backup-file-input', text: 'Zaxiradan tiklash (JSON fayl)' }),
-          fileInput,
-          importMsg,
-          importConfirmSlot
-        )
-      )
-    );
+    wrap.appendChild(el('section', { className: 'sec' },
+      el('h2', { className: 'sec-title', text: 'Saqlash' }),
+      el('p', { className: 'field-hint', text: 'Hamma dala va yozuvlar bitta faylga saqlanadi. Uni Telegram’da o‘zingizga yuborib qo‘ying.' }),
+      el('button', {
+        type: 'button',
+        className: 'btn btn-primary btn-block',
+        text: 'Zaxira nusxa saqlash',
+        onClick: () => {
+          const snapshot = JSON.parse(ctx.backupBaseline());
+          if (!snapshot) return;
+          const check = prepareExport(snapshot,ctx.regions,ctx.today);
+          if (!check.ok) {
+            ctx.showBanner('Zaxira tekshiruvdan o‘tmadi. '+check.error, 'error');
+            if (window.confirm(check.error+' Tuzatish uchun xom ma’lumotni yuklaysizmi?'))
+              triggerDownload('tomchi-tekshirish-'+ctx.today+'.json',check.json,'application/json');
+            return;
+          }
+          triggerDownload(`tomchi-zaxira-${ctx.today}.json`, check.json, 'application/json;charset=utf-8');
+          try {localStorage.setItem('tomchi.lastBackup',ctx.today);} catch {}
+          backupStatus();
+          ctx.showBanner('Zaxira fayli yuklab olindi.', 'ok');
+        },
+      }),
+      lastBackup));
+    wrap.appendChild(el('section', { className: 'sec' },
+      el('h2', { className: 'sec-title', text: 'Qaytarish' }),
+      el('label', { className: 'btn btn-block file-btn', for: 'backup-file-input' }, 'Zaxira faylini tanlash', fileInput),
+      chosen,
+      importMsg,
+      importConfirmSlot,
+      el('button',{type:'button',className:'btn btn-quiet',text:'Oxirgi tiklashdan oldingi nusxani olish',onClick:()=>{
+        let raw;
+        try { raw = localStorage.getItem('tomchi.beforeRestore'); }
+        catch { return ctx.showBanner('Qurilmadagi nusxani o‘qib bo‘lmadi.', 'error'); }
+        if (!raw) return ctx.showBanner('Bu qurilmada hali zaxiradan tiklanmagan.', 'info');
+        triggerDownload('tomchi-avvalgi.json',raw,'application/json');
+      }})));
   }
 
   container.appendChild(wrap);
-  renderEntries();
 }

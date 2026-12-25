@@ -1,11 +1,11 @@
 import {shapeKey} from './ui/boundary.mjs';
-import {carryToPending,fieldQueue,newSeason,correctSeason,readingsOverlap,seasonEnd} from './ui/ledger.mjs';
+import {carryToPending,fieldQueue,keepLost,newSeason,startedSeason,correctSeason,readingsOverlap,seasonEnd} from './ui/ledger.mjs';
 import { diffDays } from './engine/index.mjs';
-import { initLookControls } from './ui/look.mjs';
 import {
   clear,
   el,
   icon,
+  formatDateUz,
   formatM3,
   isValidIsoDate,
   makeId,
@@ -32,7 +32,11 @@ import { renderForecast } from './ui/forecast.mjs';
 import { renderField } from './ui/field.mjs';
 import { renderOnboarding } from './ui/onboarding.mjs';
 import { renderFieldForm } from './ui/field-form.mjs';
-import { renderHistory } from './ui/history.mjs';
+import { renderBackup, renderHistory } from './ui/history.mjs';
+import { renderSettings } from './ui/settings.mjs';
+import { renderAccount } from './ui/account.mjs';
+import { createAccount } from './ui/account-client.mjs';
+import { onInstallChange, renderInstall } from './ui/install.mjs';
 import { renderQuick } from './ui/quick.mjs';
 import { renderAbout } from './ui/about.mjs';
 import { renderGuide } from './ui/guide.mjs';
@@ -55,6 +59,7 @@ const DEMO_FIELD = {
   mulch: false,
   canopyPct: null,
   youngOrchard: false,
+  maturity: 'mid',
   gwDepthM: 2.4,
   gwSource: null,
   ecw: null,
@@ -91,15 +96,16 @@ const VALID_ROUTES = new Set([
   'history',
   'about',
   'guide',
+  'settings',
+  'backup',
+  'account',
+  'install',
 ]);
 
 const SUB_ROUTES_OF_FIELD = new Set([
   'field',
   'field-edit',
   'field-new',
-  'quick',
-  'about',
-  'guide',
 ]);
 
 const THREE_HOURS_MS = 3 * 60 * 60 * 1000;
@@ -140,9 +146,8 @@ const refreshBtnEl = document.getElementById('btn-refresh');
 const refreshDotEl = document.getElementById('refresh-dot');
 const runningBarEl = document.getElementById('running-bar');
 const navButtons = Array.from(document.querySelectorAll('.nav-btn[data-route]'));
-const brandBtn = document.getElementById('btn-brand');
+let offlineText = 'Internetsiz ishlash tekshirilmoqda…';
 
-initLookControls();
 if (runningBarEl && typeof ResizeObserver === 'function') {
   new ResizeObserver(() => {
     document.documentElement.style.setProperty('--running-h', `${runningBarEl.offsetHeight}px`);
@@ -155,6 +160,7 @@ let settingHash = false;
 let refreshSeq = 0;
 let routeVersion = 0;
 let syncInFlight = false;
+let justAdded = [];
 let syncQueued = false;
 
 function showBanner(text, kind = 'error') {
@@ -283,6 +289,7 @@ function changeDataset(change, baseline) {
   }
   if (!saveDataset(data)) return false;
   applyDataset(data);
+  account.schedule();
   return true;
 }
 
@@ -452,7 +459,8 @@ function fieldMatchesLiveInput(field) {
 
 function buildSyncPayload() {
   const today = todayTashkent();
-  const preparedFields = state.fields.map((f) => {
+  const forBox = ({book,boundary,satellite,pendingSeason,...rest}, source) => ({...rest, seasonEnd:seasonEnd(source)});
+  const prepare = (f) => {
     const region = getRegion(f.regionId);
     const live = state.liveByField.get(f.id) || null;
     const fieldEvents = state.events.filter((e) => e.fieldId === f.id);
@@ -465,12 +473,17 @@ function buildSyncPayload() {
       // Fall back to stored field
     }
     return stripComputed(f);
+  };
+  const preparedFields = state.fields.map((f) => {
+    const field = forBox(prepare(f), f);
+    if (!f.pendingSeason) return field;
+    // The box starts a planned season by itself on its sowing day, also when nobody opens the app.
+    const next = startedSeason(f);
+    return { ...field, nextSeason: forBox(prepare(next), next) };
   });
   const fieldIds = new Set(preparedFields.map((field) => field.id));
   const payload = {
-    fields: preparedFields.map(({book,boundary,satellite,pendingSeason,...rest},i)=>({
-      ...rest, seasonEnd:seasonEnd(state.fields[i])
-    })),
+    fields: preparedFields,
     events: engineEvents(state.events).filter((event) => fieldIds.has(event.fieldId)),
     deletedFieldIds: state.deleted.fields,
     deletedEventIds: state.deleted.events,
@@ -498,7 +511,7 @@ function mergeSyncReply(data, reply) {
     const local = fields.get(field.id);
     if (!local || fieldRevision(field) > fieldRevision(local)) {
       // These stay on the phone: a reply must never switch on satellite sharing or replace the farmer's book.
-      const {book:_book,boundary:_boundary,satellite:_satellite,pendingSeason:_plan,...incoming} = stripComputed(field);
+      const {book:_book,boundary:_boundary,satellite:_satellite,pendingSeason:_plan,nextSeason:_next,...incoming} = stripComputed(field);
       const merged = {...local,...incoming};
       // A planned season cuts the current one short for the box; that is not the end the farmer has set.
       const known = local?.startDate === field.startDate && field.seasonEnd === seasonEnd(local);
@@ -574,6 +587,7 @@ function scheduleSync({ force = false } = {}) {
       const syncSaveFailed = state.syncSaveFailed;
       state.syncSaveFailed = false;
       state.lastSyncSignature = signature;
+      if (changed) account.schedule();
       state.lastSyncSuccessAt = Date.now();
       if (JSON.stringify(merged) !== JSON.stringify(currentDataset())) {
         applyDataset(merged);
@@ -804,11 +818,7 @@ function activateDueSeasons() {
   const started = changeDataset(data => {
     for (const [i, previous] of data.fields.entries()) {
       if (!due(previous)) continue;
-      const next = previous.pendingSeason;
-      const moved = previous.lat !== next.lat || previous.lon !== next.lon;
-      const field = stampField({...previous,...next,id:previous.id,
-        book:newSeason(previous,next.startDate),pendingSeason:null,
-        ...(moved ? {boundary:null,satellite:false} : {})},previous);
+      const field = stampField(startedSeason(previous),previous);
       data.fields[i] = field;
       addAnchor(data,field);
     }
@@ -881,6 +891,7 @@ function addEvent(eventPayload) {
       if (!data.events.some((event) => event.id === entry.id)) data.events.push(entry);
       return true;
     })) return false;
+    justAdded = [...justAdded.filter((item) => Date.now() - item.at < 5000), { at: Date.now(), entry }];
     scheduleSync();
   }
   rebuildModel();
@@ -1043,6 +1054,9 @@ function buildCtx() {
     restoreBackup,
     backupBaseline: () => JSON.stringify(readDataset()),
     refresh,
+    offlineText,
+    account,
+    redraw: render,
     enterDemo,
     exitDemo,
     showBanner,
@@ -1102,6 +1116,18 @@ function render() {
     case 'guide':
       renderGuide(mainEl, ctx);
       break;
+    case 'settings':
+      renderSettings(mainEl, ctx);
+      break;
+    case 'backup':
+      renderBackup(mainEl, ctx);
+      break;
+    case 'account':
+      renderAccount(mainEl, ctx);
+      break;
+    case 'install':
+      renderInstall(mainEl, ctx);
+      break;
     case 'about':
       renderAbout(mainEl, ctx);
       break;
@@ -1114,7 +1140,7 @@ function render() {
     const side=el('aside',{className:'day-side'});
     const queue=fieldQueue(ctx);if(queue)side.appendChild(queue);
     const days=(ctx.model?.plan?.days||[]).filter(d=>d.irrigationM3>0);
-    if(days.length)side.appendChild(el('section',{className:'sec wide-plan'},el('h2',{className:'sec-title',text:'15 kunlik suv rejasi'}),days.map(day=>el('div',{className:'row'},el('span',{className:'row-main',text:day.date}),el('strong',{text:formatM3(day.irrigationM3)}))),el('button',{className:'btn',text:'Rejani ochish',onClick:()=>navigate('forecast')})));
+    if(days.length)side.appendChild(el('section',{className:'sec wide-plan'},el('h2',{className:'sec-title',text:'15 kunlik suv rejasi'}),days.map(day=>el('div',{className:'row'},el('span',{className:'row-main',text:formatDateUz(day.date)}),el('strong',{text:formatM3(day.irrigationM3)}))),el('button',{className:'btn',text:'Rejani ochish',onClick:()=>navigate('forecast')})));
     if(side.childNodes.length)view.appendChild(side);
   }
   if (preserveFocus) focusRouteHeading();
@@ -1126,9 +1152,7 @@ for (const btn of navButtons) {
   });
 }
 
-if (brandBtn) {
-  brandBtn.addEventListener('click', () => navigate('today'));
-}
+document.getElementById('btn-settings')?.addEventListener('click', () => navigate('settings'));
 
 if (refreshBtnEl) {
   refreshBtnEl.addEventListener('click', () => refresh(true));
@@ -1142,7 +1166,13 @@ document.querySelector('.skip-link')?.addEventListener('click', (event) => {
 window.addEventListener('storage', (event) => {
   if (!isDatasetStorageKey(event.key)) return;
   const data = readDataset();
-  if (!data || JSON.stringify(data) === JSON.stringify(currentDataset())) return;
+  if (!data) return;
+  const lost = keepLost(data, justAdded.filter((item) => Date.now() - item.at < 5000).map((item) => item.entry));
+  if (lost.length) {
+    data.events.push(...lost);
+    saveDataset(data);
+  }
+  if (JSON.stringify(data) === JSON.stringify(currentDataset())) return;
   const previouslyActive = getActiveField()?.id;
   applyDataset(data);
   rebuildModel();
@@ -1177,11 +1207,11 @@ function registerServiceWorker() {
     window.addEventListener('load', async () => {
       try {
         const registration = await navigator.serviceWorker.register('./sw.js');
-        const badge=document.getElementById('offline-ready');
-        if(badge)navigator.serviceWorker.ready.then(reg=>{
+        navigator.serviceWorker.ready.then(reg=>{
           const channel=new MessageChannel();
           channel.port1.onmessage=e=>{
-            badge.textContent=e.data?'Oflayn ishlashga tayyor':'Oflayn fayllar to‘liq emas';
+            offlineText=e.data?'Ilova internetsiz ham ochiladi.':'Internetsiz ishlash fayllari hali to‘liq yuklanmadi.';
+            if(state.route==='settings')repaint();
             channel.port1.close();
           };
           reg.active?.postMessage('check-core',[channel.port2]);
@@ -1222,8 +1252,10 @@ async function checkFreshnessAndRefresh() {
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') {
     checkFreshnessAndRefresh();
+    account.schedule();
   }
 });
+window.addEventListener('online', () => account.schedule());
 
 // Check Tashkent midnight rollover every minute.
 window.setInterval(() => {
@@ -1238,6 +1270,49 @@ window.setInterval(() => {
     checkFreshnessAndRefresh();
   }
 }, 30 * 60 * 1000);
+
+/** Keep a copy of what is on the phone, then put other records in its place. */
+function replaceDataset(next) {
+  return changeDataset((data) => {
+    try {
+      localStorage.setItem('tomchi.beforeRestore', JSON.stringify(buildBackupPayload(data)));
+    } catch {
+      showBanner('Qaytish nusxasini saqlab bo‘lmadi. Hech narsa almashtirilmadi.', 'error');
+      return false;
+    }
+    Object.assign(data, next);
+    return true;
+  });
+}
+
+function showNewRecords() {
+  rebuildModel();
+  repaint();
+  scheduleSync();
+  if (!getActiveLive()) refresh(false);
+}
+
+const account = createAccount({
+  url: document.querySelector('meta[name="account-server"]')?.getAttribute('content') ?? '',
+  host: {
+    read: readDataset,
+    save(dataset) {
+      if (!changeDataset((data) => Boolean(Object.assign(data, dataset)))) return false;
+      showNewRecords();
+      return true;
+    },
+    replace(dataset) {
+      if (!replaceDataset(dataset)) return false;
+      showNewRecords();
+      return true;
+    },
+    regions: () => state.regions,
+    today: todayTashkent,
+    onChange() {
+      if (state.route === 'account' || state.route === 'settings') repaint();
+    },
+  },
+});
 
 function initPump() {
   try {
@@ -1321,6 +1396,10 @@ async function init() {
   if (state.fields.length > 0 && state.regions.length > 0) {
     refresh(false);
   }
+  onInstallChange(() => { if (state.route === 'install') repaint(); });
+  // Ask the phone not to clear the records when it runs short of space.
+  if (state.fields.length) void navigator.storage?.persist?.().catch(() => {});
+  void account.sync();
   void loadGmrMap().then((map) => {
     if (!map) return;
     state.gmrMap = map;

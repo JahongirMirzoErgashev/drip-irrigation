@@ -1,5 +1,6 @@
 import {seasonEnd} from './ledger.mjs';
 import {
+  COTTON_MATURITY,
   CROPS,
   GMR,
   SOILS,
@@ -32,7 +33,7 @@ import {
   weatherSeries,
 } from '../engine/index.mjs';
 import { fertilizerPlan, stageAdvice, taskCalendar } from '../engine/agronomy.mjs';
-import { isValidIsoDate, tashkentDateFromIso } from './dom.mjs';
+import { formatDateUz, isValidIsoDate, tashkentDateFromIso } from './dom.mjs';
 import { engineEvents } from './storage.mjs';
 
 const CLEAN_FIELD_KEYS = [
@@ -67,9 +68,16 @@ const CLEAN_FIELD_KEYS = [
   'pClass',
   'kClass',
   'youngOrchard',
+  'maturity',
   'soilAuto',
   'updatedAt',
 ];
+
+/** Most cotton sown in Uzbekistan is early or mid maturing, so an unnamed variety counts as mid. */
+export function cottonMaturity(field) {
+  if (field?.cropId !== 'cotton') return null;
+  return Object.hasOwn(COTTON_MATURITY, field.maturity ?? '') ? field.maturity : 'mid';
+}
 
 function clamp(v, min, max) {
   return Math.min(max, Math.max(min, v));
@@ -390,6 +398,7 @@ export function buildModel({ field, region, live = null, events = [], today, now
         regionId: getRegionId(),
         temps: getTemps(),
         observed: getObservedStages(),
+        maturity: cottonMaturity(field),
       }));
     }
     return memo.get('_stages');
@@ -942,6 +951,7 @@ export function buildModel({ field, region, live = null, events = [], today, now
           startDate: field.startDate,
           regionId: getRegionId(),
           temps: getTemps(),
+          maturity: cottonMaturity(field),
         });
         const { ignoredObservations } = getStages();
         const ignored = Array.isArray(ignoredObservations) ? ignoredObservations : [];
@@ -1022,7 +1032,7 @@ export function buildModel({ field, region, live = null, events = [], today, now
         const waterNote = item => {
           const needsWater = item.method==='fertigation' || item.products?.some(p=>p.method==='fertigation');
           if (!needsWater || item.status!=='due' || (scheduled===today && rec.status!=='rain_wait')) return null;
-          const next = scheduled>today ? ' Keyingi suv · '+scheduled+'.' : '';
+          const next = scheduled>today ? ' Keyingi suv: '+formatDateUz(scheduled)+'.' : '';
           return 'Bugun sug‘orish rejalashtirilmagan.'+next+' Oziqlantirish muddatini agronom bilan aniqlashtiring.';
         };
         return {

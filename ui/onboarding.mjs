@@ -1,4 +1,4 @@
-import { CROPS, SOILS, addDays, makeShifts, parseSoilGrids, soilGridPoints, soilGridUrl, suggestShifts } from '../engine/index.mjs';
+import { COTTON_MATURITY, CROPS, SOILS, addDays, makeShifts, parseSoilGrids, soilGridPoints, soilGridUrl, suggestShifts } from '../engine/index.mjs';
 import {
   GPS_INSECURE_TEXT,
   SOIL_HINTS,
@@ -11,6 +11,7 @@ import {
   isStartDate,
   isValidIsoDate,
   makeId,
+  maturityField,
   parseDecimal,
   round2,
   shiftSuggestionText,
@@ -20,7 +21,8 @@ import { findNearestRegion } from './weather.mjs';
 function defaultStartForCrop(crop, today) {
   const year = Number(today.slice(0, 4));
   const start = `${year}-${crop.defaultStart}`;
-  const seasonDays = crop.stageDays.reduce((sum, days) => sum + days, 0);
+  const table = crop.id === 'cotton' ? COTTON_MATURITY.mid : crop;
+  const seasonDays = table.stageDays.reduce((sum, days) => sum + days, 0);
   return today >= addDays(start, seasonDays) ? `${year + 1}-${crop.defaultStart}` : start;
 }
 
@@ -92,6 +94,7 @@ export function renderOnboarding(container, ctx) {
     cropId: 'cotton',
     startDate: defaultStartForCrop(CROPS.cotton, ctx.today),
     youngOrchard: false,
+    maturity: '',
     areaUnit: 'ha',
     areaRaw: '1',
     name: '',
@@ -256,6 +259,7 @@ export function renderOnboarding(container, ctx) {
       mulch: false,
       canopyPct: null,
       youngOrchard: crop.perennial ? Boolean(draft.youngOrchard) : false,
+      maturity: draft.cropId === 'cotton' ? draft.maturity || null : null,
       gwDepthM,
       gwSource,
       ecw: null,
@@ -436,6 +440,7 @@ export function renderOnboarding(container, ctx) {
                 draft.cropId = c.id;
                 draft.startDate = defaultStartForCrop(c, ctx.today);
                 draft.youngOrchard = false;
+                draft.maturity = '';
                 stepError = '';
                 draw();
               },
@@ -452,6 +457,9 @@ export function renderOnboarding(container, ctx) {
           dateHint
         )
       );
+      if (draft.cropId === 'cotton') {
+        sec.appendChild(maturityField('ob-maturity', draft.maturity, (value) => { draft.maturity = value; }).node);
+      }
       if (selectedCrop.perennial) {
         sec.appendChild(
           el('label', { className: 'check-row', for: 'ob-young' }, youngCb, el('span', { text: 'Yosh bog‘ (hali to‘liq hosilga kirmagan)' }))

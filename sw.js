@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'tomchi:' + new URL('./', self.location.href).pathname + ':';
-const CACHE_NAME = CACHE_PREFIX + 'tomchi-v43';
+const CACHE_NAME = CACHE_PREFIX + 'tomchi-v44';
 
 const PRECACHE_URLS = [
   './',
@@ -10,6 +10,7 @@ const PRECACHE_URLS = [
   './manifest.webmanifest',
   './icon.svg',
   './icon-180.png',
+  './icon-192.png',
   './icon-512.png',
   './ui/crop-pump.css',
   './ui/dom.mjs',
@@ -19,6 +20,10 @@ const PRECACHE_URLS = [
   './ui/vendor/leaflet.css',
   './ui/vendor/leaflet.js',
   './ui/look.mjs',
+  './ui/settings.mjs',
+  './ui/account.mjs',
+  './ui/account-client.mjs',
+  './ui/install.mjs',
   './ui/charts.mjs',
   './ui/home.mjs',
   './ui/forecast.mjs',

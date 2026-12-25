@@ -295,6 +295,17 @@ function validateEvents(events, through = null) {
   return events;
 }
 
+/** Share of ETc left under plastic film; it follows the Kc curve because it depends on how much soil is shaded. */
+export function mulchFactor(crop, state) {
+  const [ini, mid, end] = crop.mulchKc ?? [0.80, 0.80, 0.80];
+  const [kcIni, kcMid, kcEnd] = crop.kc;
+  const between = (a, b, from, to) => (to === from ? b : a + Math.min(1, Math.max(0, (state.kc - from) / (to - from))) * (b - a));
+  if (state.stage === 'dev') return between(ini, mid, kcIni, kcMid);
+  if (state.stage === 'mid') return mid;
+  if (state.stage === 'late') return between(mid, end, kcMid, kcEnd);
+  return ini;
+}
+
 /**
  * Crop evapotranspiration ETc (mm/day) adjusted for mulch and perennial canopy cover.
  * @param {object} field
@@ -323,7 +334,7 @@ export function etcFor(field, crop, state, et0) {
     }
   }
 
-  const mulchF = field.mulch ? 0.80 : 1;
+  const mulchF = field.mulch ? mulchFactor(c, state) : 1;
   let canopyF = 1;
   if (c.perennial && field.canopyPct !== null && field.canopyPct !== undefined) {
     canopyF = Math.max(0.1, Math.min(1, field.canopyPct / 85));
@@ -905,7 +916,9 @@ function planFromNeed({
   const needDate = needRow.date;
   const baseNetMm = Math.min(needRow.taw, needRow.drEnd);
   const baseAmounts = calcAmounts(baseNetMm);
-  const planStartDate = irrigatedToday ? addDays(today, 1) : today;
+  // On the last day of the season there is no tomorrow for the rest of an interrupted irrigation.
+  const tomorrow = addDays(today, 1);
+  const planStartDate = irrigatedToday && tomorrow < seasonEnd ? tomorrow : today;
   const waterDays = field.waterDays ?? null;
   const emptyWaterDays = Array.isArray(waterDays) && waterDays.length === 0;
   const deliverable7DayM3 = hasFlow ? flow * dailyLimit * MAX_PLAN_DAYS : Infinity;
@@ -1309,7 +1322,7 @@ export function recommend(params) {
     reasons.push({ code: 'leaching', lrPct: lr * 100 });
   }
   if (field.mulch) {
-    reasons.push({ code: 'mulch', factor: 0.8 });
+    reasons.push({ code: 'mulch', factor: mulchFactor(crop, todayState) });
   }
 
   const zeroHours = isPositiveFlow(flow) ? 0 : null;

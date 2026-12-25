@@ -1,5 +1,5 @@
 import {stationCheck} from './station.mjs';
-import { TERM_DICT, clear, el } from './dom.mjs';
+import { TERM_DICT, clear, el, pageHead } from './dom.mjs';
 
 export function renderAbout(container, ctx) {
   clear(container);
@@ -19,11 +19,8 @@ export function renderAbout(container, ctx) {
 
   container.appendChild(
     el('div', { className: 'view' },
-      el('section', { className: 'sec sec-decision tone-accent' },
-        el('div', { className: 'gauge-header' },
-          el('h1', { className: 'sec-title', text: 'Ma’lumot va manbalar' }),
-          ctx ? el('button', { type: 'button', className: 'btn', text: 'Dala', onClick: () => ctx.navigate('field') }) : null
-        ),
+      pageHead('Ma’lumot va manbalar'),
+      el('section', { className: 'sec' },
         el('p', {
           text: 'Drip Irrigation ildiz qatlamidagi suvni oddiy kirim-chiqim kabi hisoblaydi: har kuni bug‘langan suv ayiriladi, yomg‘ir, sizot suvidan ko‘tarilgan suv va siz yozgan sug‘orish qo‘shiladi.',
         }),
@@ -61,6 +58,7 @@ export function renderAbout(container, ctx) {
         el('ul', { className: 'row-list' },
           el('li', { className: 'row' }, el('span', { className: 'row-sub', text: 'Ob-havo (Open-Meteo) va tuproq (SoilGrids) so‘rovlariga faqat yaxlitlangan nuqta (taxminan 1 km) yuboriladi.' })),
           el('li', { className: 'row' }, el('span', { className: 'row-sub', text: 'Xarita ochilganda OpenStreetMap ko‘rilgan hududni oladi. Yo‘ldosh tahlili yoqilsa, Microsoft Planetary Computer xizmatiga dala nuqtasi va kontur yoki taxminiy kvadrat yuboriladi.' })),
+          ctx?.account?.available ? el('li', { className: 'row' }, el('span', { className: 'row-sub', text: 'Hisobga kirsangiz, dalalar (joyi bilan) va barcha yozuvlar hisob serverida saqlanadi. Email ochiq holda emas, shifrlangan belgi ko‘rinishida turadi. «Hisobni butunlay o‘chirish» serverdagi nusxani ham o‘chiradi.' })) : null,
           el('li', { className: 'row' }, el('span', { className: 'row-sub', text: 'Nasos qutisi ulanganda dala ma’lumotlari va sug‘orish yozuvlari shu qutiga yuboriladi.' })),
           el('li', { className: 'row' }, el('span', { className: 'row-sub', text: 'Qutida Telegram sozlangan bo‘lsa, unga dala nomi, sug‘orish rejasi va suv hajmi yuboriladi.' })),
           el('li', { className: 'row' }, el('span', { className: 'row-sub', text: 'Ob-havo va xarita ma’lumotlari taxminiydir — daladagi namlikni vaqti-vaqti bilan qo‘lda tekshiring.' })),

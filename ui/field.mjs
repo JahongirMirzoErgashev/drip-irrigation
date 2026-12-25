@@ -18,6 +18,8 @@ import {
   formatNum, formatM3,
   groundwaterText,
   helpControl,
+  navList,
+  pageHead,
 } from './dom.mjs';
 
 // The map gives organic carbon; soil tests in Uzbekistan give humus (carbon x 1.724, van Bemmelen).
@@ -47,18 +49,6 @@ function renderEmptyField(ctx) {
           text: 'Tez hisob (dalasiz)',
           onClick: () => ctx.navigate('quick'),
         }),
-        el('button', {
-          type: 'button',
-          className: 'btn btn-block',
-          text: 'Namunani ko‘rish',
-          onClick: () => ctx.enterDemo(),
-        }),
-        el('button', {
-          type: 'button',
-          className: 'btn btn-quiet',
-          text: 'Ma’lumot va manbalar',
-          onClick: () => ctx.navigate('about'),
-        })
       )
     )
   );
@@ -100,7 +90,6 @@ export function renderField(container, ctx) {
   const field = ctx.activeField;
   if (!field) {
     container.appendChild(renderEmptyField(ctx));
-    container.appendChild(el('button',{type:'button',className:'btn btn-block',text:'Uskunalar · Nasos',onClick:()=>ctx.navigate('pump')}));
     return;
   }
 
@@ -109,58 +98,14 @@ export function renderField(container, ctx) {
   const crop = CROPS[field.cropId] || null;
   const soilObj = SOILS[field.soilId] || null;
 
-  // 1. Field selector & actions
-  const switcher = !ctx.isDemo && ctx.fields.length > 0
-    ? el(
-        'select',
-        {
-          id: 'field-view-select',
-          'aria-label': 'Faol dalani tanlang',
-          onChange: (ev) => ctx.selectField(ev.target.value),
-        },
-        ctx.fields.map((f) =>
-          el('option', {
-            value: f.id,
-            selected: f.id === field.id,
-            text: `${f.name} (${formatNum(f.areaHa, 2)} ga)`,
-          })
-        )
-      )
-    : null;
-
-  wrap.appendChild(
-    el(
-      'section',
-      { className: 'sec sec-decision tone-accent' },
-      el('h1', { className: 'sec-title field-heading', text: field.name }),
-      el('p', {
-        className: 'row-sub num',
-        text: `${crop ? crop.nameUz : field.cropId} · ${formatNum(field.areaHa, 2)} ga · ${soilObj ? soilObj.nameUz : field.soilId}`,
-      }),
-      switcher,
-      el(
-        'div',
-        { className: 'btn-row' },
-        !ctx.isDemo
-          ? el('button', {
-              type: 'button',
-              className: 'btn btn-secondary',
-              text: 'Tahrirlash',
-              onClick: () => ctx.editField(field.id),
-            })
-          : null,
-        el('button', {
-          type: 'button',
-          className: 'btn btn-secondary',
-          text: '+ Yangi dala qo‘shish',
-          onClick: () => ctx.goToNewField(),
-        })
-      )
-    )
-  );
+  wrap.appendChild(pageHead('Dala',
+    `${crop ? crop.nameUz : field.cropId} · ${formatNum(field.areaHa, 2)} ga · ${soilObj ? soilObj.nameUz : field.soilId}`));
+  wrap.appendChild(navList([
+    ctx.isDemo ? null : { icon: 'gear', label: 'Dala ma’lumotlarini tahrirlash', onClick: () => ctx.editField(field.id) },
+    { icon: 'leaf', label: 'Yangi dala qo‘shish', onClick: () => ctx.goToNewField() },
+  ]));
 
   const place=renderPlace(ctx,field);if(place)wrap.appendChild(place);
-  if(!ctx.isDemo)wrap.appendChild(boundaryEditor(ctx,field));
   const soilPanel=el('details',{className:'fold'},el('summary',{text:'Tuproq pasporti va gidromodul rayoni'}));
   // 2. Soil passport
   const soilInfo = model?.soil || null;
@@ -379,14 +324,16 @@ export function renderField(container, ctx) {
 
   if(!ctx.isDemo)wrap.appendChild(ledger(ctx,field));
   wrap.appendChild(soilPanel);
+  if(!ctx.isDemo)wrap.appendChild(boundaryEditor(ctx,field));
   // 5. Satellite greenness
   const sat = model?.sat || null;
   const vInfo = VIGOUR_INFO[sat?.vigour || 'unknown'] || VIGOUR_INFO.unknown;
   wrap.appendChild(
     el(
-      'section',
-      { className: 'sec' },
-      el('h2', { className: 'sec-title', text: 'Yo‘ldoshdan ko‘karish' }),
+      'details',
+      { className: 'fold' },
+      el('summary', { text: 'Yo‘ldoshdan ko‘karish' }),
+      el('div', { className: 'fold-body' },
       !ctx.isDemo && !field.satellite ? el('p',{className:'row-sub',text:'O‘chiq. «Dala chegarasi va yo‘ldosh» bo‘limida yoqing.'}) : sat && sat.status === 'ok'
         ? el(
             'div',
@@ -420,7 +367,7 @@ export function renderField(container, ctx) {
                 : 'Tahlil uchun yaroqli yo‘ldosh tasviri topilmadi.',
           }),
       sat?.lastClear ? el('p',{className:'row-sub',text:'Oxirgi tiniq tasvir sanasi · '+sat.lastClear}) : null,
-      el('p', { className: 'row-sub', text: 'Bu faqat belgi — suv me’yorini o‘zgartirmaydi.' })
+      el('p', { className: 'row-sub', text: 'Bu faqat belgi — suv me’yorini o‘zgartirmaydi.' }))
     )
   );
 
@@ -469,28 +416,6 @@ export function renderField(container, ctx) {
               );
             })
           )
-    )
-  );
-
-  // 7. Tools & settings (Override #7 — reached from Dala)
-  wrap.appendChild(
-    el(
-      'section',
-      { className: 'sec' },
-      el('h2', { className: 'sec-title', text: 'Qo‘shimcha bo‘limlar' }),
-      el(
-        'div',
-        { className: 'btn-stack' },
-        el('button',{type:'button',className:'btn btn-block',text:'Uskunalar · Nasos',onClick:()=>ctx.navigate('pump')}),
-        el('button', { type: 'button', className: 'btn btn-block', text: 'Tarix, CSV va zaxira', onClick: () => ctx.navigate('history') }),
-        el('button', { type: 'button', className: 'btn btn-block', text: 'Tez hisob (dalasiz)', onClick: () => ctx.navigate('quick') }),
-        el('button', { type: 'button', className: 'btn btn-secondary btn-block', text: 'Qo‘llanma: qanday ishlatiladi?', onClick: () => ctx.navigate('guide') }),
-        !ctx.isDemo
-          ? el('button', { type: 'button', className: 'btn btn-block', text: 'Barcha dala sozlamalari', onClick: () => ctx.editField(field.id) })
-          : null,
-        el('button', { type: 'button', className: 'btn btn-block', text: 'Namunani ko‘rish', onClick: () => ctx.enterDemo() }),
-        el('button', { type: 'button', className: 'btn btn-quiet', text: 'Ma’lumot va manbalar', onClick: () => ctx.navigate('about') })
-      )
     )
   );
 

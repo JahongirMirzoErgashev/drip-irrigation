@@ -4,7 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.open-meteo.com https://archive-api.open-meteo.com https://rest.isric.org https://planetarycomputer.microsoft.com; img-src 'self' data: https://tile.openstreetmap.org; style-src 'self' 'unsafe-inline'">
-  <meta name="theme-color" content="#f4f4ea" id="theme-color">
+  <!-- Address of the account server (server/account.mjs). Empty: sign-in is not offered. Add the same address to connect-src above. -->
+  <meta name="account-server" content="">
+  <meta name="theme-color" content="#f2f2f7" id="theme-color">
   <script src="./look-boot.js"></script>
   <meta name="description" content="O‘zbekiston fermerlari uchun tomchilatib sug‘orish vaqti va me’yorini hisoblaydigan oddiy, oflayn ilova.">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -22,13 +24,8 @@
 
   <header class="app-header">
     <div class="header-inner">
-      <button type="button" class="brand-btn" id="btn-brand" aria-label="Drip Irrigation — bosh sahifa">
-        <img class="brand-icon" src="./icon.svg" width="48" height="48" alt="">
-      </button>
-
       <div class="header-identity">
         <span class="brand-name">Drip Irrigation</span>
-        <span class="ready-status" id="offline-ready" role="status">Oflayn holat tekshirilmoqda</span>
         <div id="header-field-slot" class="header-field-slot"></div>
       </div>
 
@@ -38,7 +35,7 @@
         </svg>
         <span class="status-dot is-muted" id="refresh-dot" aria-hidden="true"></span>
       </button>
-      <button type="button" class="settings-btn" id="btn-look" aria-label="Sozlamalar" aria-haspopup="dialog" aria-controls="look-sheet" aria-expanded="false">
+      <button type="button" class="settings-btn" id="btn-settings" aria-label="Sozlamalar" title="Sozlamalar">
         <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="m10 3-.5 2.4-2 .9-2-.9-2 3.2L5 10.4v2.7l-1.5 1.7 2 3.4 2.1-.8 1.9 1 .5 2.6h4l.5-2.6 1.9-1 2.1.8 2-3.4-1.5-1.7v-2.7l1.5-1.8-2-3.2-2 .9-2-.9L14 3Z"/>
           <circle cx="12" cy="12" r="3"/>
@@ -99,26 +96,6 @@
       <span>Dala</span>
     </button>
   </nav>
-
-  <div id="look-backdrop" class="look-backdrop" aria-hidden="true" hidden></div>
-  <dialog id="look-sheet" class="look-sheet" aria-labelledby="look-title">
-    <form method="dialog" class="form-stack">
-      <fieldset class="look-choices">
-        <legend id="look-title">Ko‘rinish</legend>
-        <label class="choice-item look-option">
-          <input type="radio" name="look" value="classic" checked>
-          <span class="look-preview preview-classic" aria-hidden="true"></span>
-          <span class="choice-body"><span class="choice-title">Klassik</span><span class="choice-desc">Quyoshda eng aniq o‘qiladi.</span></span>
-        </label>
-        <label class="choice-item look-option">
-          <input type="radio" name="look" value="glass">
-          <span class="look-preview preview-glass" aria-hidden="true"></span>
-          <span class="choice-body"><span class="choice-title">Shaffof</span><span class="choice-desc">Shaffof, zamonaviy ko‘rinish.</span></span>
-        </label>
-      </fieldset>
-      <button class="btn btn-primary btn-block" type="submit">Yopish</button>
-    </form>
-  </dialog>
 
   <noscript>
     <div class="noscript-box">

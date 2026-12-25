@@ -1,5 +1,5 @@
 import { addDays, diffDays, month } from './dates.mjs';
-import { CROPS } from './crops.mjs';
+import { COTTON_MATURITY, CROPS } from './crops.mjs';
 import { CLIMATE_TEMP } from './climate-temp.mjs';
 
 export const THERMAL = Object.freeze({
@@ -218,15 +218,18 @@ export function climateTmean(regionId, date) {
 
 /**
  * Compute thermal stage lengths and start dates, anchored by any valid observed stage starts.
- * @param {{ cropId: string, startDate: string, regionId: string|object, temps?: Array<object>, observed?: Array<{ date: string, stage: 'dev'|'mid'|'late' }> }} params
+ * @param {{ cropId: string, startDate: string, regionId: string|object, temps?: Array<object>, observed?: Array<{ date: string, stage: 'dev'|'mid'|'late' }>, maturity?: 'early'|'mid'|'late'|null }} params
  * @returns {{ stageDays: [number, number, number, number], starts: { ini: string, dev: string, mid: string, late: string, end: string }, ignoredObservations: Array<{date: string, stage: string}> }}
  */
 export function thermalStages(params) {
   if (!params || typeof params !== 'object') {
     throw new RangeError('Missing thermalStages parameters');
   }
-  const { cropId, startDate, regionId, temps = [], observed = [] } = params;
+  const { cropId, startDate, regionId, temps = [], observed = [], maturity = null } = params;
   const crop = resolveCrop(cropId);
+  if (maturity !== null && !Object.hasOwn(COTTON_MATURITY, maturity)) {
+    throw new RangeError('Invalid maturity');
+  }
   const reg = resolveTempRegion(regionId);
   diffDays(startDate, startDate);
   const tempMap = buildTempMap(temps);
@@ -236,7 +239,7 @@ export function thermalStages(params) {
   }
 
   const { tb, tu } = THERMAL[crop.id];
-  const tableDays = crop.stageDays;
+  const tableDays = crop.id === 'cotton' && maturity !== null ? COTTON_MATURITY[maturity].stageDays : crop.stageDays;
 
   // Reference GDD need per stage starting from crop.defaultStart in the start year.
   const startYear = Number(startDate.slice(0, 4));
@@ -368,6 +371,7 @@ export function cottonMilestones(params) {
     stages = null,
     stageDays = null,
     observed = [],
+    maturity = null,
   } = params;
   diffDays(startDate, startDate);
   const tempMap = buildTempMap(temps);
@@ -397,6 +401,7 @@ export function cottonMilestones(params) {
       regionId,
       temps,
       observed,
+      maturity,
     }).stageDays;
   }
 

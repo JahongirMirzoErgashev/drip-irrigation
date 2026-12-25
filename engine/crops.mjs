@@ -6,12 +6,25 @@ function freezeCrop(crop) {
     stopDaysBeforeEnd: crop.stopDaysBeforeEnd ?? 0,
     stageDays: Object.freeze([...crop.stageDays]),
     kc: Object.freeze([...crop.kc]),
+    mulchKc: Object.freeze([...(crop.mulchKc ?? [0.80, 0.80, 0.80])]),
   };
   if (crop.fcTrigger) {
     copy.fcTrigger = Object.freeze([...crop.fcTrigger]);
   }
   return Object.freeze(copy);
 }
+
+/**
+ * Cotton season length by variety group, from sowing: ini, dev, mid, late.
+ * Mid season ends when the first bolls open. Variety passports count from emergence to 50% open bolls
+ * (early 108-115 days, C-6524 about 119); about 10 days to emergence and 20 days of ripening are added.
+ * 'late' is the FAO-56 table length, which no common Uzbek variety needs.
+ */
+export const COTTON_MATURITY = Object.freeze({
+  early: Object.freeze({ nameUz: 'Tezpishar', stageDays: Object.freeze([28, 47, 36, 31]) }),
+  mid: Object.freeze({ nameUz: 'O\u2018rtapishar', stageDays: Object.freeze([29, 50, 38, 33]) }),
+  late: Object.freeze({ nameUz: 'Kechpishar', stageDays: Object.freeze([35, 60, 45, 40]) }),
+});
 
 export const CROPS = Object.freeze({
   cotton: freezeCrop({
@@ -20,6 +33,10 @@ export const CROPS = Object.freeze({
     perennial: false,
     stageDays: [35, 60, 45, 40],
     kc: [0.25, 1.15, 0.55],
+    // Plastic film only stops evaporation from the soil. Once cotton shades the row there is little left to save:
+    // AquaCrop 7.3, Andijan 2022-2026, 80% cover, gives ET ratios of 1.00 in mid season and 0.96 at the end.
+    // The early figure stays at the FAO-56 mean because the drip Kc is already low then.
+    mulchKc: [0.80, 0.98, 0.95],
     p: 0.65,
     rootMinM: 0.3,
     rootMaxM: 0.8,

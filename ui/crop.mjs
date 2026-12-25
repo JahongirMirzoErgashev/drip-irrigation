@@ -1,5 +1,6 @@
 import {taskLabel} from './dom.mjs';
-import { CROPS, addDays, diffDays } from '../engine/index.mjs';
+import { COTTON_MATURITY, CROPS, addDays, diffDays } from '../engine/index.mjs';
+import { cottonMaturity } from './model.mjs';
 import {
   clear,
   el,
@@ -381,6 +382,14 @@ function renderSeasonTrack(phases, phaseCode, today, fallbackStageDays, fallback
   return el('div', { className: 'cp-stack-sm' }, svg, legend);
 }
 
+function renderVariety(field) {
+  const known = Boolean(field.maturity);
+  const name = COTTON_MATURITY[cottonMaturity(field)].nameUz.toLowerCase();
+  return el('p', { className: 'field-hint', text: known
+    ? `Nav: ${name}. Mavsum uzunligi shunga qarab olindi.`
+    : `Nav ko‘rsatilmagan, ${name} deb hisoblandi. «Dala» bo‘limida ma’lumotlarni tahrirlab, navni tanlang.` });
+}
+
 function renderStatusCard(field, mField, advice, crop, today, isOffline, ctx) {
   const stage = mField?.stage ?? null;
   const phases = hasValidPhases(mField?.phases) ? mField.phases : null;
@@ -453,7 +462,8 @@ function renderStatusCard(field, mField, advice, crop, today, isOffline, ctx) {
         ),
         el('span', { className: `pill ${pillCls}`, text: pillText })
       ),
-      sub ? el('p', { className: 'sec-lead', text: sub }) : null
+      sub ? el('p', { className: 'sec-lead', text: sub }) : null,
+      field.cropId === 'cotton' ? renderVariety(field) : null
     ),
     el('section', { className: 'sec crop-status-details' },
       phases || stageDays ? renderSeasonTrack(phases, phaseCode, today, stageDays, stage, mField?.stageProgress) : null,
@@ -507,16 +517,29 @@ function renderTaskItem(task, field, today, ctx, { showDone = true } = {}) {
       'div',
       { className: 'cp-item-head' },
       el('div', { className: 'cp-item-title row-main', text: task.titleUz || 'Ish' }),
-      el('span', {
-        className: `pill ${isDue ? 'is-warn' : task.status === 'past' ? 'is-muted' : 'is-info'}`,
-        text: isDue ? 'Bajarish vaqti' : task.status === 'past' ? 'O‘tgan' : 'Yaqin',
-      })
+      isDue ? null : el('span', { className: 'pill is-muted', text: task.status === 'past' ? 'O‘tgan' : 'Yaqin' })
     ),
     dateText ? el('div', { className: 'cp-item-meta', text: dateText }) : null,
     task.howUz ? el('p', { className: 'row-sub', text: task.howUz }) : null,
-    task.whyUz ? el('p', { className: 'field-hint', text: `Nega: ${task.whyUz}` }) : null,
+    whyFold(task.whyUz),
     showDone ? taskDoneButton(task, field, today, ctx) : null
   );
+}
+
+/** The reason opens on a tap, so that the list of work stays short. */
+function whyFold(text) {
+  return text ? el('details', { className: 'cp-why' }, el('summary', { text: 'Nega?' }), el('p', { className: 'field-hint', text })) : null;
+}
+
+/** A task for later: name and date; how and why open on a tap. */
+function renderComingTask(task, field, today, ctx) {
+  return el('li', null, el('details', { className: 'cp-coming' },
+    el('summary', null,
+      el('span', { className: 'cp-item-title', text: task.titleUz || 'Ish' }),
+      el('span', { className: 'cp-item-meta', text: isValidIsoDate(task.date) ? formatDateUz(task.date) : '' })),
+    task.howUz ? el('p', { className: 'row-sub', text: task.howUz }) : null,
+    task.whyUz ? el('p', { className: 'field-hint', text: `Nega: ${task.whyUz}` }) : null,
+    taskDoneButton(task, field, today, ctx)));
 }
 
 function taskDoneButton(task, field, today, ctx) {
@@ -637,8 +660,7 @@ function renderWhatNowSection(dueItems, field, today, ctx) {
               el(
                 'div',
                 { className: 'cp-item-head' },
-                el('div', { className: 'cp-item-title', text: fItem.titleUz || 'O‘g‘itlash' }),
-                el('span', { className: 'pill is-warn', text: 'Bajarish vaqti' })
+                el('div', { className: 'cp-item-title', text: fItem.titleUz || 'O‘g‘itlash' })
               ),
               dateText ? el('div', { className: 'cp-item-meta', text: dateText }) : null,
               fItem.whenUz ? el('p', { className: 'field-hint', text: fItem.whenUz }) : null,
@@ -651,7 +673,7 @@ function renderWhatNowSection(dueItems, field, today, ctx) {
                   )
                 : null,
               el('p', { className: 'row-sub', text: `Qanday beriladi: ${methodText}` }),
-              fItem.whyUz ? el('p', { className: 'field-hint', text: `Nega: ${fItem.whyUz}` }) : null,
+              whyFold(fItem.whyUz),
               renderFertCautions(fItem),
               taskDoneButton(fItem, field, today, ctx)
             );
@@ -840,8 +862,8 @@ function renderNextDatesSection(milestones, tasks, field, today, ctx, dueIds) {
     { className: 'sec card' },
     el('h2', { className: 'sec-title', text: 'Keyingi sanalar' }),
     nextMilestone
-      ? el('div', {
-          className: 'note is-info',
+      ? el('p', {
+          className: 'row-sub',
           text: `Keyingisi: ${MILESTONE_UZ[nextMilestone.code] || 'Bosqich'} — ${formatDateUz(nextMilestone.from)} (${formatDaysDelta(today, nextMilestone.from)}).`,
         })
       : null,
@@ -873,7 +895,7 @@ function renderNextDatesSection(milestones, tasks, field, today, ctx, dueIds) {
       ? el(
           'ul',
           { className: 'cp-list' },
-          comingTasks.slice(0, 6).map((t) => renderTaskItem(t, field, today, ctx))
+          comingTasks.slice(0, 6).map((t) => renderComingTask(t, field, today, ctx))
         )
       : el('p', {
           className: 'field-hint',
@@ -883,7 +905,7 @@ function renderNextDatesSection(milestones, tasks, field, today, ctx, dueIds) {
       type: 'button',
       className: 'btn btn-secondary btn-block',
       disabled: Boolean(ctx.isDemo) || comingTasks.length === 0,
-      text: 'Ishlarni telefon kalendariga saqlash (.ics)',
+      text: 'Ishlarni telefon kalendariga qo‘shish',
       onClick: () => {
         try {
           if (ctx.isDemo) return;
@@ -927,7 +949,7 @@ function renderStageButtons(crop, field, fieldEvents, today, ctx, ignoredObserva
     el('h2', { className: 'sec-title', text: 'Ekin holatini belgilang' }),
     el('p', {
       className: 'field-hint',
-      text: 'Ekin qaysi davrga o‘tganini ko‘rsangiz, shu tugmani bosing. Bu ilovaga suv va o‘g‘it vaqtini aynan sizning dalangizga moslab to‘g‘rilashga yordam beradi.',
+      text: 'Dalada ko‘rgan kuningiz bosing. Suv va o‘g‘it vaqti shunga qarab to‘g‘rilanadi.',
     }),
     el(
       'div',

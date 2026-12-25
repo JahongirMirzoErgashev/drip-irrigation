@@ -23,8 +23,10 @@ import {
   formatNum,
   isStartDate,
   makeId,
+  maturityField,
   parseDecimal,
   shiftSuggestionText,
+  pageHead,
 } from './dom.mjs';
 import { findNearestRegion } from './weather.mjs';
 
@@ -72,14 +74,8 @@ export function renderFieldForm(container, ctx, options = {}) {
 
   // Top bar
   wrap.appendChild(
-    el(
-      'section',
-      { className: 'sec sec-decision tone-accent' },
-      el('div', { className: 'gauge-header' },
-        el('h1', { className: 'sec-title', text: editingPlan ? 'Kelgusi mavsum rejasi' : isEdit ? 'Dalani tahrirlash' : 'Yangi dala' }),
-        el('button', { type: 'button', className: 'btn', text: 'Bekor qilish', onClick: () => exitForm(isEdit ? 'field' : 'today') })
-      )
-    )
+    pageHead(editingPlan ? 'Kelgusi mavsum rejasi' : isEdit ? 'Dalani tahrirlash' : 'Yangi dala', null,
+      el('button', { type: 'button', className: 'btn', text: 'Bekor qilish', onClick: () => exitForm(isEdit ? 'field' : 'today') }))
   );
 
   // --- 1. Basic ---
@@ -209,8 +205,10 @@ export function renderFieldForm(container, ctx, options = {}) {
     'div',
     { className: 'field-group' },
     el('label', { className: 'check-row', for: 'f-mulch' }, mulchCheck, el('span', { text: 'Plyonka (mulcha) ishlatilgan' })),
-    el('p', { className: 'field-hint', text: 'Yerdan bug‘lanishni taxminan 20% kamaytiradi.' })
+    el('p', { className: 'field-hint', text: 'Yerdan bug‘lanishni kamaytiradi. G‘o‘zada asosiy foydasi mavsum boshida: barglar yerni yopgach, plyonka deyarli suv tejamaydi.' })
   );
+
+  const maturity = maturityField('f-maturity', editingField?.maturity);
 
   const canopyUnknownCheck = el('input', {
     id: 'f-canopy-unknown',
@@ -252,6 +250,7 @@ export function renderFieldForm(container, ctx, options = {}) {
     const isPer = Boolean(crop && crop.perennial);
     startLabel.textContent = isPer ? 'Kurtak yozish sanasi' : 'Ekish sanasi';
     mulchGroup.hidden = isPer;
+    maturity.node.hidden = cropSelect.value !== 'cotton';
     canopyGroup.hidden = !isPer;
     if (resetDate && crop) startInput.value = defaultStartForCrop(crop, ctx.today);
   }
@@ -762,6 +761,7 @@ export function renderFieldForm(container, ctx, options = {}) {
       el('div', { className: 'field-group' }, el('label', { for: 'f-name', text: 'Dala nomi' }), nameInput),
       el('div', { className: 'field-group' }, el('label', { for: 'f-region', text: 'Viloyat' }), regionSelect, gpsBtn, coordNote, coords.node),
       el('div', { className: 'field-group' }, el('label', { for: 'f-crop', text: 'Ekin' }), cropSelect),
+      maturity.node,
       el('div', { className: 'field-group' }, startLabel, startInput),
       isEdit && !editingPlan?el('div',{className:'field-group'},el('label',{for:'f-season-mode',text:'Ekish sanasi o‘zgarganda'}),seasonMode,
         el('p',{className:'field-hint',text:'Sanani tuzatishda limit, hosil va buyurtmalar saqlanadi. Yangi mavsum alohida hisob ochadi.'})):null,
@@ -1037,6 +1037,7 @@ export function renderFieldForm(container, ctx, options = {}) {
           mulch: crop.perennial ? false : Boolean(mulchCheck.checked),
           canopyPct,
           youngOrchard: crop.perennial ? Boolean(youngOrchardCheck.checked) : false,
+          maturity: cropId === 'cotton' ? maturity.select.value || null : null,
           ecw,
           salinity: selectedSalinity,
           level: yieldLevel,

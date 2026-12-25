@@ -1,3 +1,5 @@
+import { accountRow } from './account.mjs';
+import { installRow } from './install.mjs';
 import {
   CROPS,
   FREEZING_C,
@@ -19,6 +21,7 @@ import {
   UNKNOWN_GROUNDWATER_TEXT,
   WARNING_MESSAGES,
   clear,
+  navList,
   currentHourTashkent,
   el,
   formatDateFullUz,
@@ -229,9 +232,10 @@ function soilGaugeState(rec, verdict = null) {
     };
   }
   if (pct < 100 && !isOverRaw) {
+    const low = pct >= 75; // the last quarter: the marker stands in the dry part of the bar
     return {
-      text: 'Yetarli',
-      cls: 'is-ok',
+      text: low ? 'Kam qoldi' : 'Yetarli',
+      cls: low ? 'is-low' : 'is-ok',
       remainingPct: Math.max(1, remainingPct),
       fillPct: Math.max(remainingPct, 14),
       desc: `Sug‘orish vaqtigacha namlik zaxirasining ${Math.max(1, remainingPct)} foizi qoldi.`,
@@ -340,7 +344,7 @@ function renderShiftRunRow(run, baseDate) {
       el('span', { text: run.name || 'Navbat' }),
       rangeText ? el('span', { className: 'row-sub num', text: rangeText }) : null
     ),
-    el('span', { className: 'row-side num', text: formatM3(m3Val, 1) })
+    el('span', { className: 'row-side num', text: formatM3(m3Val) })
   );
 }
 
@@ -378,7 +382,7 @@ function renderShiftTargets(model, rec, today) {
     icon(symbol), el('div', null, el('span', { className: 'kv-num', text: value }),
       el('span', { className: 'kv-label', text: label })));
   const dose = el('div', { className: 'decision-dose' },
-    measure('drop', formatM3(rec.volumeM3, 1), 'Suv hajmi'),
+    measure('drop', formatM3(rec.volumeM3), 'Suv hajmi'),
     measure('clock', totalDur, 'Davomiyligi'));
 
   if (!hasHours) {
@@ -414,11 +418,11 @@ function renderShiftTargets(model, rec, today) {
               dayMetaParts.length > 0 && runs.length <= 1
                 ? el('span', { className: 'row-sub num', text: dayMetaParts.join(' · ') })
                 : runs.length > 1
-                  ? el('span', { className: 'num', text: formatM3(p.m3, 1) })
+                  ? el('span', { className: 'num', text: formatM3(p.m3) })
                   : null
             ),
             runs.length <= 1
-              ? el('span', { className: 'row-side num', text: formatM3(p.m3, 1) })
+              ? el('span', { className: 'row-side num', text: formatM3(p.m3) })
               : el(
                   'ul',
                   { className: 'row-list' },
@@ -492,15 +496,14 @@ function renderEmptyState(ctx) {
           text: 'Namunani ko‘rish',
           onClick: () => ctx.enterDemo(),
         }),
-        el('button', {
-          type: 'button',
-          className: 'btn btn-block',
-          text: 'Tez hisob (dalasiz)',
-          onClick: () => ctx.navigate('quick'),
-        }),
-        el('button', { type: 'button', className: 'btn btn-secondary btn-block', text: 'Qo‘llanma: qanday ishlatiladi?', onClick: () => ctx.navigate('guide') })
       )
-    )
+    ),
+    navList([
+      accountRow(ctx),
+      installRow(ctx),
+      { icon: 'book', label: 'Qo‘llanma: qanday ishlatiladi?', onClick: () => ctx.navigate('guide') },
+      { icon: 'calc', tone: 'gray', label: 'Tez hisob (dalasiz)', onClick: () => ctx.navigate('quick') },
+    ])
   );
 }
 
@@ -534,10 +537,10 @@ function renderIrrigatePanel(ctx, field, rec, today, onClose) {
   const before=el('input',{id:'meter-before',inputmode:'decimal'});
   const after=el('input',{id:'meter-after',inputmode:'decimal'});
   const reason=el('input',{id:'water-reason',maxlength:160,placeholder:'Masalan, suv erta to‘xtadi'});
-  const plan=el('input',{id:'water-plan',inputmode:'decimal',value:todayShare?formatNum(todayShare.m3,4):''});
+  const plan=el('input',{id:'water-plan',inputmode:'decimal',value:todayShare?formatNum(todayShare.m3,todayShare.m3<10?4:1):''});
   const filled = new Set();
   function changeLogDate() {
-    plan.value = dateInput.value === today && todayShare ? formatNum(todayShare.m3,4) : '';
+    plan.value = dateInput.value === today && todayShare ? formatNum(todayShare.m3,todayShare.m3<10?4:1) : '';
     for (const key of filled) amounts[key] = '';
     if (filled.has(mode)) amountInput.value = '';
     filled.clear();
@@ -707,7 +710,8 @@ function renderIrrigatePanel(ctx, field, rec, today, onClose) {
       planRow
     ),
     meterPanel,
-    el('div',{className:'field-group'},el('label',{for:'water-plan',text:'Shu sug‘orish rejasi, m³ (ixtiyoriy)'}),plan,el('label',{for:'water-reason',text:'Farq sababi (ixtiyoriy)'}),reason),
+    el('details',{className:'fold'},el('summary',{text:'Reja va farq sababi'}),el('div',{className:'fold-body form-stack'},
+      el('label',{for:'water-plan',text:'Shu sug‘orish rejasi, m³ (ixtiyoriy)'}),plan,el('label',{for:'water-reason',text:'Farq sababi (ixtiyoriy)'}),reason)),
     el('div', { className: 'field-group' }, el('label', { for: 'log-irr-date', text: 'Sana' }), dateInput),
     errorBox,
     el(
@@ -949,7 +953,7 @@ function renderReminderPanel(ctx, field, rec, onClose) {
                 if (perm === 'granted') {
                   const first = items[0];
                   new Notification(`Drip Irrigation: ${field.name}`, {
-                    body: `${formatDateUz(first.date)} — ${formatM3(first.m3, 1)}${Number.isFinite(first.hours) ? `, ${hoursText(first.hours)}` : ''}`,
+                    body: `${formatDateUz(first.date)} — ${formatM3(first.m3)}${Number.isFinite(first.hours) ? `, ${hoursText(first.hours)}` : ''}`,
                   });
                   notifMsg.textContent = 'Bildirishnoma yuborildi (faqat ilova ochiq paytda ishlaydi).';
                 } else {
@@ -976,10 +980,10 @@ function renderWhyFold(ctx, rec, field, crop, soil, openPanel, mField) {
 
   const etcMm = Number.isFinite(rec.etcTodayMm) ? rec.etcTodayMm : row?.etc ?? 0;
   const etcM3 = Number.isFinite(rec.etcTodayM3) ? rec.etcTodayM3 : etcMm * 10 * area;
-  lines.push(`Bugun daladan bug‘lanadigan suv: ${formatNum(etcMm, 1)} mm (${formatM3(etcM3, 1)}).`);
+  lines.push(`Bugun daladan bug‘lanadigan suv: ${formatNum(etcMm, 1)} mm (${formatM3(etcM3)}).`);
 
   const rainMm = row?.rain ?? 0;
-  lines.push(`Yomg‘irning ildizga yetadigan qismi: ${formatNum(rainMm, 1)} mm (${formatM3(rainMm * 10 * area, 1)}).`);
+  lines.push(`Yomg‘irning ildizga yetadigan qismi: ${formatNum(rainMm, 1)} mm (${formatM3(rainMm * 10 * area)}).`);
 
   const crMm = row?.cr ?? 0;
   if (field.gwDepthM === null || field.gwDepthM === undefined) {
@@ -1092,8 +1096,10 @@ function renderWhyFold(ctx, rec, field, crop, soil, openPanel, mField) {
 }
 
 function guideLink(ctx) {
-  return el('div', { className: 'guide-link' },
-    el('button', { type: 'button', className: 'btn btn-secondary btn-block', text: 'Qo‘llanma: qanday ishlatiladi?', onClick: () => ctx.navigate('guide') }));
+  return navList([
+    installRow(ctx),
+    { icon: 'book', label: 'Qo‘llanma: qanday ishlatiladi?', onClick: () => ctx.navigate('guide') },
+  ]);
 }
 
 /** Today's evaporation, rain, humidity, sun and wind: shown all year, with or without a crop in the field. */
@@ -1444,7 +1450,7 @@ export function renderHome(container, ctx) {
     target?.start,
     leadText ? el('p', { className: 'sec-lead', text: leadText }) : null,
     target?.dose,
-    lastReading ? el('p',{className:'row-sub',text:'Oxirgi tekshiruv · '+lastReading}) : null,
+    lastReading ? el('p',{className:'row-sub',text:'Tuproq oxirgi marta tekshirilgan: '+formatDateUz(lastReading)}) : null,
     !ctx.isDemo && (!field.waterSource || !hasMoistureReading) ? el('p',{className:'row-sub',text:'Dastlabki hisob. '+(!field.waterSource?'Suv manbasini kiriting. ':'')+(!hasMoistureReading?'Namlikni tekshiring.':'')}) : null,
     // Soil moisture bar
     el(
@@ -1473,7 +1479,7 @@ export function renderHome(container, ctx) {
         el('div', { className: `gauge-fill ${gauge.cls}`, style: `width: ${gauge.fillPct}%;` })
       ),
       el('div', { className: 'gauge-scale' }, el('span', { text: 'Quruq' }), el('span', { text: 'Yetarli' }), el('span', { text: 'Ho‘l' })),
-      gauge.text==='Yetarli' ? null : el('p', { className: 'row-sub', text: gauge.desc })
+      ['is-ok','is-low'].includes(gauge.cls) ? null : el('p', { className: 'row-sub', text: gauge.desc })
     ),
     el('p', { className: 'row-sub decision-updated', text: dataTimeText }),
   ];

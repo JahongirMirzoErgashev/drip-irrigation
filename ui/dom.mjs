@@ -15,6 +15,15 @@ const ICON_PATHS = {
   wind: 'M3 8h12a2.5 2.5 0 1 0-2.4-3M3 12h16a2 2 0 1 0 0-4M3 16h10a2.5 2.5 0 1 1-2.4 3',
   evap: 'M4 20h16M7 16c-2-2 2-3 0-5m5 5c-3-3 3-5 0-9m5 9c-2-2 2-3 0-5',
   chevron: 'm7 10 5 5 5-5',
+  person: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7.5 8.5c.6-3.6 3.6-5.5 7.5-5.5s6.9 1.9 7.5 5.5',
+  phone: 'M8 3h8a1.5 1.5 0 0 1 1.5 1.5v15A1.5 1.5 0 0 1 16 21H8a1.5 1.5 0 0 1-1.5-1.5v-15A1.5 1.5 0 0 1 8 3Zm3 15h2',
+  save: 'M12 4v10m0 0 4-4m-4 4-4-4M5 16v3a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3',
+  book: 'M12 6.5C10 5 7.5 4.5 4 4.5v14c3.5 0 6 .5 8 2 2-1.5 4.5-2 8-2v-14c-3.5 0-6 .5-8 2Zm0 0v14',
+  info: 'M12 11v5m0-8.5v.1M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z',
+  calc: 'M7 3.5h10a1 1 0 0 1 1 1v15a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1Zm2 4h6m-6 5h.1m2.9 0h.1m2.9 0h.1M9 16.5h.1m2.9 0h.1m2.9 0h.1',
+  pump: 'M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10ZM3 12h4m10 0h4M12 3v4m0 10v4',
+  leaf: 'M12 21V9m0 4c-4 0-6-3-6-6 3 0 6 2 6 6Zm0-3c4 0 6-3 6-6-3 0-6 2-6 6Z',
+  gear: 'M4 7h10m4 0h2M4 17h2m4 0h10M16 9.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4Zm-8 10a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4Z',
 };
 
 export function icon(name) {
@@ -62,6 +71,22 @@ export function el(tag, attrs = null, ...children) {
     }
   }
   return node;
+}
+
+/** Large page title above the cards, with an optional line under it and one action. */
+export function pageHead(title, sub = null, action = null) {
+  return el('header', { className: 'page-head' },
+    el('div', null, el('h1', { text: title }), sub ? el('p', { text: sub }) : null), action);
+}
+
+/** Grouped list of places to go: [{ icon, tone, label, sub, value, onClick }]. */
+export function navList(rows) {
+  return el('ul', { className: 'nav-list' }, rows.filter(Boolean).map((row) => el('li', null,
+    el('button', { type: 'button', className: `nav-row${row.tone ? ` is-${row.tone}` : ''}`, onClick: row.onClick },
+      row.icon ? icon(row.icon) : null,
+      el('span', { className: 'nav-row-text' }, row.label, row.sub ? el('small', { text: row.sub }) : null),
+      row.value ? el('span', { className: 'nav-row-value', text: row.value }) : null,
+      icon('chevron')))));
 }
 
 export function clear(node) {
@@ -118,6 +143,9 @@ export function shiftSuggestionText({ required, feasible }) {
   return required === 1 ? 'Tavsiya: dalani bo‘lish shart emas.' : `Tavsiya: ${required} ta navbat.`;
 }
 
+/** Whole numbers from 100, one decimal from 10, two below: a farmer cannot measure more exactly. */
+const m3Decimals = (value) => (Math.abs(value) >= 99.95 ? 0 : Math.abs(value) >= 9.995 ? 1 : 2);
+
 export function formatNum(value, decimals = 1) {
   if (value === null || value === undefined || !Number.isFinite(Number(value))) {
     return '—';
@@ -146,12 +174,13 @@ export function formatLiters(m3) {
   return `${formatIntSpaced(litres)} litr`;
 }
 
-export function formatM3(m3, decimals = 1) {
+export function formatM3(m3) {
   if (m3 === null || m3 === undefined || !Number.isFinite(Number(m3))) return '—';
   // On a small bed "0 m³" would read as no water at all.
   if (Number(m3)<0 && Number(m3)>-0.1) return '−'+formatLiters(-Number(m3));
   if (Number(m3) > 0 && Number(m3) < 0.1) return formatLiters(m3);
-  return `${formatNum(Math.round(Number(m3)*1000)/1000,Math.max(3,decimals))} m³`;
+  const digits = m3Decimals(Number(m3));
+  return `${digits ? formatNum(m3, digits) : formatIntSpaced(m3)} m³`;
 }
 
 export function tashkentDateFromIso(iso) {
@@ -743,4 +772,21 @@ export function taskLabel({taskId,taskTitle}) {
   if (id.includes('hoe') || id.includes('cultiv')) return 'Qator orasi ishlovi';
   if (id.includes('emerg') || id.includes('gap')) return 'Unib chiqish tekshiruvi';
   return 'Bajarilgan ish';
+}
+
+/** Cotton variety group. Only the group matters: it sets how long the season lasts and when watering stops. */
+export function maturityField(id, value, onChange = null) {
+  const options = [
+    ['', 'Bilmayman (o‘rtapishar deb olinadi)'],
+    ['early', 'Tezpishar: Namangan-77, Buxoro-102, An-Boyovut-2, Omad'],
+    ['mid', 'O‘rtapishar: C-6524, Buxoro-6, Buxoro-8, Andijon-36'],
+    ['late', 'Kechpishar'],
+  ];
+  const select = el('select', { id }, options.map(([v, text]) => el('option', { value: v, selected: v === (value ?? ''), text })));
+  if (onChange) select.addEventListener('change', () => onChange(select.value));
+  const node = el('div', { className: 'field-group' },
+    el('label', { for: id, text: 'G‘o‘za navi' }),
+    select,
+    el('p', { className: 'field-hint', text: 'Navingiz ro‘yxatda bo‘lmasa, qadoqdagi yozuvga qarang: 115 kungacha – tezpishar, 116–130 kun – o‘rtapishar, undan ko‘pi – kechpishar.' }));
+  return { node, select };
 }

@@ -1,5 +1,5 @@
 import { CROPS, compensate, hoursText } from '../engine/index.mjs';
-import { clear, el, formatM3, formatLiters, formatNum, helpControl, parseDecimal } from './dom.mjs';
+import { clear, el, formatM3, formatLiters, formatNum, helpControl, parseDecimal, pageHead } from './dom.mjs';
 
 export function renderQuick(container, ctx) {
   clear(container);
@@ -82,12 +82,8 @@ export function renderQuick(container, ctx) {
 
   container.appendChild(
     el('div', { className: 'view' },
+      pageHead('Tez hisob', 'Dala qo‘shmasdan ham hisoblash mumkin'),
       el('section', { className: 'sec' },
-        el('div', { className: 'gauge-header' },
-          el('h1', { className: 'sec-title', text: 'Tez hisob' }),
-          ctx ? el('button', { type: 'button', className: 'btn', text: 'Dala', onClick: () => ctx.navigate('field') }) : null
-        ),
-        el('p', { className: 'sec-lead', text: 'Dala qo‘shmasdan ham tez hisoblashingiz mumkin.' }),
         el('div', { className: 'form-stack' },
           el('div', { className: 'field-group' }, el('label', { for: 'q-lost', text: 'Bug‘langan suv' }), el('div', { className: 'input-with-unit' }, lostInput, el('span', { className: 'unit-tag', text: 'm³' }))),
           el('div', { className: 'field-group' }, el('label', { for: 'q-rain', text: 'Tushgan yomg‘ir' }), el('div', { className: 'input-with-unit' }, rainInput, el('span', { className: 'unit-tag', text: 'm³' }))),

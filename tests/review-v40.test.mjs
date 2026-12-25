@@ -34,7 +34,7 @@ test('02. Tomizgichlar va o‘lchangan doimiy oqim alohida hisoblanadi',()=>{
 });
 
 test('03. Yakuniy soat va yetishmagan suv bir xil hisoblanadi',()=>{
-  const field={...f,book:{...book,seasons:[{start,end:today}]}};
+  const field={...f,maturity:'late',book:{...book,seasons:[{start,end:today}]}};
   const model=buildModel({today,field,events:[dry]});
   assert.equal(model.rec.volumeM3,90);
   assert.ok(Math.abs(model.rec.unmetM3 - 440.69219)<0.001);

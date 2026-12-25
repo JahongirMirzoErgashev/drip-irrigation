@@ -175,7 +175,7 @@ test('U15/U27: quick draft survives a background refresh and the skip link keeps
 });
 
 test('U11/U12/U15: History keeps a selected backup across storage events and failed restore', async (t) => {
-  const app = await mount(t, { route: 'history' });
+  const app = await mount(t, { route: 'backup' });
   const input = app.main.querySelector('#backup-file-input');
   input.files = [{ text: async () => JSON.stringify({
     app: 'tomchi', version: 2, fields: [{ ...field, id: 'restore' }], events: [],
@@ -189,7 +189,7 @@ test('U11/U12/U15: History keeps a selected backup across storage events and fai
   assert.equal(app.main.button('Tiklashni tasdiqlash'), confirm);
   app.full(true);
   confirm.fire('click');
-  assert.equal(app.tab.location.hash, '#history');
+  assert.equal(app.tab.location.hash, '#backup');
   assert.equal(app.main.button('Tiklashni tasdiqlash'), confirm);
   assert.match(app.banner.textContent, /saqlab bo‘lmadi/);
   app.full(false);
@@ -269,6 +269,7 @@ test('P12/U10/U11: an empty phone pulls fields, and a stale tab can delete a bri
     fields: ['remote-deleted'], events: ['pump-water'],
   });
 
+  await app.go('backup');
   const input = app.main.querySelector('#backup-file-input');
   input.files = [{ text: async () => JSON.stringify({
     app: 'tomchi', version: 2, fields: [{ ...field, id: 'remote-deleted', updatedAt: revision }],
@@ -376,7 +377,7 @@ test('U10: a rejected sync is visible on Nasos after an ordinary status refresh'
 
 test('U10: restoring an old backup keeps the water the pump gave since then', async (t) => {
   const water = { id: 'pump-later', fieldId: field.id, date: rain.date, type: 'irrigation', source: 'bridge', m3: 40 };
-  const app = await mount(t, { route: 'history', fields: [field], events: [water, rain] });
+  const app = await mount(t, { route: 'backup', fields: [field], events: [water, rain] });
   const input = app.main.querySelector('#backup-file-input');
   input.files = [{ text: async () => JSON.stringify({ app: 'tomchi', version: 2, fields: [field], events: [] }) }];
   input.fire('change');
@@ -575,11 +576,11 @@ test('manual irrigation starts blank, fills only on request, and stays open when
 
 test('due fertilizer saves as a task and never shows a due badge after completion', async (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-07-15T08:00:00Z') });
-  const app = await mount(t, { route: 'crop', fields: [summerField], events: [drySoil], request: weatherReply });
+  const app = await mount(t, { route: 'crop', fields: [{ ...summerField, maturity: 'late' }], events: [drySoil], request: weatherReply });
   const title = '5-azotli oziqlantirish';
   const fertilizerRow = () => [...app.main.walk()].find((node) => node.tag === 'li' && node.textContent.includes(title));
   const row = fertilizerRow();
-  assert.match(row.textContent, /Bajarish vaqti/);
+  assert.ok(row.button('Bajarildi'));
   app.full(true);
   row.button('Bajarildi').fire('click');
   await settled();
@@ -599,9 +600,9 @@ test('due fertilizer saves as a task and never shows a due badge after completio
 
 test('fertilizer given with water waits for a day with watering', async (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-07-15T08:00:00Z') });
-  const app = await mount(t, { route: 'crop', fields: [summerField], events: [], request: weatherReply });
+  const app = await mount(t, { route: 'crop', fields: [{ ...summerField, maturity: 'late' }], events: [], request: weatherReply });
   const row = [...app.main.walk()].find((node) => node.tag === 'li' && node.textContent.includes('5-azotli oziqlantirish'));
-  assert.match(row.textContent, /Bugun sug‘orish rejalashtirilmagan\. Keyingi suv · 2026-07-16/);
+  assert.match(row.textContent, /Bugun sug‘orish rejalashtirilmagan\. Keyingi suv: 16-iyul/);
   assert.equal(row.button('Bajarildi'), undefined);
 });
 
@@ -840,7 +841,7 @@ test('U22: a silent relay, a field in line and an unchecked clock are told as th
 test('U20: a restored backup stays, although the pump box still holds the version it replaced', async (t) => {
   const current = { ...field, name: 'Yangi nom', updatedAt: '2026-07-15T13:20:00.000Z' };
   const sent = [];
-  const app = await mount(t, { route: 'history', fields: [current], events: [], request: (url, init) => {
+  const app = await mount(t, { route: 'backup', fields: [current], events: [], request: (url, init) => {
     if (url === '/api/ping') return reply({ app: 'tomchi-bridge' });
     if (url === '/api/status') return reply({ phase: 'idle', pumpOff: true });
     if (url !== '/api/fields') return;
@@ -924,7 +925,7 @@ test('U24: while the weather is still loading no page claims that there is no in
   assert.match(app.main.textContent, /Internet yo‘q/);
 });
 
-test('U25: the guide opens, its pictures exist, and it is reachable from Bugun and Dala', async (t) => {
+test('U25: the guide opens, its pictures exist, and it is reachable from Bugun and Sozlamalar', async (t) => {
   const app = await mount(t, { route: 'guide', fields: [summerField], request: weatherReply });
   assert.match(app.main.textContent, /Qo‘llanma/);
   const pictures = [];
@@ -932,7 +933,7 @@ test('U25: the guide opens, its pictures exist, and it is reachable from Bugun a
   walk(app.main);
   assert.ok(pictures.length >= 10, String(pictures.length));
   for (const src of pictures) assert.ok(existsSync(new URL('../' + src, import.meta.url)), src);
-  for (const route of ['today', 'field']) {
+  for (const route of ['today', 'settings']) {
     await app.go(route);
     assert.match(app.main.textContent, /Qo‘llanma: qanday ishlatiladi/, route);
   }
@@ -945,7 +946,7 @@ const maizePlan = { ...endedSettings, cropId: 'maize', areaHa: 3, startDate: '20
 const july = (t) => t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-07-15T08:00:00Z') });
 const backupOf = (fields, events = []) => ({ app: 'tomchi', version: 2, fields, events });
 async function restoreFile(app, backup) {
-  await app.go('history');
+  await app.go('backup');
   const input = app.main.querySelector('#backup-file-input');
   input.files = [{ text: async () => JSON.stringify(backup) }];
   input.fire('change');
@@ -1043,7 +1044,7 @@ test('v42: a backup from a phone with a wrong clock neither fails nor wins over 
 });
 
 test('v42: a huge file is refused before it is read', async (t) => {
-  const app = await mount(t, { route: 'history' });
+  const app = await mount(t, { route: 'backup' });
   const input = app.main.querySelector('#backup-file-input');
   let read = false;
   input.files = [{ size: 50 * 1024 * 1024, text: async () => { read = true; return '{}'; } }];
@@ -1051,4 +1052,25 @@ test('v42: a huge file is refused before it is read', async (t) => {
   await settled();
   assert.equal(read, false);
   assert.match(app.main.textContent, /Faylni o‘qib bo‘lmadi/);
+});
+
+test('v44: the box also gets the season that is planned, with its own settings', async (t) => {
+  july(t);
+  const sent = [];
+  const planned = { ...ended, satellite: true, pendingSeason: { ...maizePlan } };
+  const app = await mount(t, { route: 'pump', fields: [planned], events: [], request: (url, init) => {
+    if (url === '/api/ping') return reply({ app: 'tomchi-bridge' });
+    if (url === '/api/status') return reply({ phase: 'idle', running: null, pumpOff: true });
+    if (url !== '/api/fields') return;
+    sent.push(JSON.parse(init.body));
+    return reply({ fields: [{ ...sent[0].fields[0], name: 'Quti', updatedAt: '2026-07-15T07:00:00.000Z' }], events: [], deletedFieldIds: [], deletedEventIds: [] });
+  } });
+  await app.runTimers(2000);
+  const [{ nextSeason, ...now }] = sent[0].fields;
+  assert.deepEqual([now.cropId, now.seasonEnd < nextSeason.startDate], [ended.cropId, true]);
+  assert.deepEqual([nextSeason.id, nextSeason.cropId, nextSeason.startDate, nextSeason.areaHa], [ended.id, 'maize', '2027-04-10', 3]);
+  assert.ok(nextSeason.seasonEnd > nextSeason.startDate && nextSeason.stageDays.length === 4);
+  for (const key of ['book', 'boundary', 'satellite', 'pendingSeason']) assert.equal(key in nextSeason, false);
+  const [saved] = loadDataset().fields;
+  assert.deepEqual([saved.name, 'nextSeason' in saved, saved.pendingSeason.cropId], ['Quti', false, 'maize']);
 });

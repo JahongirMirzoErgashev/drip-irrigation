@@ -1,6 +1,6 @@
 import {validBook,validOrder,readingKey,readingsOverlap,eventVolumeM3,accountedEvents} from './ledger.mjs';
 import {validPolygon} from './boundary.mjs';
-import { CROPS, SOILS, CLIMATE_BY_ID } from '../engine/index.mjs';
+import { COTTON_MATURITY, CROPS, SOILS, CLIMATE_BY_ID } from '../engine/index.mjs';
 import { isStartDate, isValidIsoDate, todayTashkent } from './dom.mjs';
 
 const KEY_FIELDS = 'tomchi.v1.fields';
@@ -538,6 +538,7 @@ function validateField(raw, validRegionIds) {
     pClass: pClass.value,
     kClass: kClass.value,
     youngOrchard: youngOrchard.value,
+    maturity: raw.cropId === 'cotton' && Object.hasOwn(COTTON_MATURITY, raw.maturity ?? '') ? raw.maturity : null,
     soilAuto: soilAuto.value,
     ...(typeof raw.updatedAt === 'string' && Number.isFinite(Date.parse(raw.updatedAt))
       ? { updatedAt: raw.updatedAt } : {}),

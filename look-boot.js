@@ -8,7 +8,7 @@
       // Storage can be unavailable even when reading the property itself.
     }
     document.documentElement.dataset.look = look;
-    document.getElementById('theme-color')?.setAttribute('content', look === 'glass' ? '#dfe9d7' : '#f4f4ea');
+    document.getElementById('theme-color')?.setAttribute('content', look === 'glass' ? '#e9f0ee' : '#f2f2f7');
   } catch {
     // The document already declares the classic look.
   }

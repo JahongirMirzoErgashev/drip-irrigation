@@ -4,7 +4,9 @@ import { renderPlanChart } from './charts.mjs';
 import {
   AGREEMENT_INFO,
   clear,
+  pageHead,
   el,
+  formatDateFullUz,
   formatDateUz,
   formatDayLabelUz,
   formatIntSpaced,
@@ -46,11 +48,11 @@ function buildAgreementSummary(forecastRows) {
 }
 
 /** Water request amounts: whole m³, one decimal for a small plot, where rounding would swallow the range. */
-const requestM3 = (m3) => (m3 < 1 ? formatNum(m3, 4) : formatNum(m3, 1));
+const requestM3 = (m3) => (m3 < 1 ? formatNum(m3, 4) : m3 < 100 ? formatNum(m3, 1) : formatIntSpaced(m3));
 
 function buildRequestCopyText(field, crop, req) {
   const cropName = crop ? crop.nameUz : field.cropId;
-  return `Buyurtmanoma qoralamasi. Yetkazib beruvchi: ${bookFor(field).supplier||'_____'}; suv olish joyi: ${bookFor(field).point||'_____'}. Dala: ${field.name} (${formatNum(field.areaHa, 2)} ga, ${cropName}). Muddat: ${req.from} – ${req.to}. Kerakli suv: ${requestM3(req.m3)} m³. Maqsad: tomchilatib sug‘orish.`;
+  return `Buyurtmanoma qoralamasi. Yetkazib beruvchi: ${bookFor(field).supplier||'_____'}; suv olish joyi: ${bookFor(field).point||'_____'}. Dala: ${field.name} (${formatNum(field.areaHa, 2)} ga, ${cropName}). Muddat: ${formatDateFullUz(req.from)} – ${formatDateFullUz(req.to)}. Kerakli suv: ${requestM3(req.m3)} m³. Maqsad: tomchilatib sug‘orish.`;
 }
 
 /** One figure of a forecast day. The label comes first for screen readers, the number is shown above it. */
@@ -99,46 +101,20 @@ export function renderForecast(container, ctx) {
   const et0Help = helpControl('et0');
   const etcHelp = helpControl('etc');
 
-  // Header & Agreement strip
-  wrap.appendChild(
-    el(
-      'section',
-      { className: 'sec sec-decision tone-accent' },
-      el(
-        'div',
-        { className: 'gauge-header' },
-        el('h1', { className: 'sec-title', text: 'Keyingi 15 kun' }),
-        !ctx.isDemo
-          ? el('button', {
-              type: 'button',
-              className: 'btn',
-              disabled: ctx.loading,
-              text: ctx.loading ? 'Yuklanmoqda...' : 'Yangilash',
-              onClick: () => ctx.refresh(true),
-            })
-          : null
-      ),
-      el('p', { className: 'row-sub', text: ctx.loading && !live?.daily ? 'Ob-havo yangilanmoqda…' : weatherUpdatedLine(live, ctx.isDemo, today) }),
-      el(
-        'div',
-        { className: 'pill-row' },
-        el('span', { className: `pill ${agr.info.cls}`, text: agr.info.label })
-      ),
-      el('p', { className: 'field-hint', text: agr.info.desc }),
-      agr.maxSpread > 25 && agr.rangeRow
-        ? el('p', {
-            className: 'note is-warn num',
-            text: `Eng katta farq ${formatDateUz(agr.rangeRow.date)} kuni: havoning bug‘latish kuchi (ET₀) ${formatNum(agr.rangeRow.et0Min, 1)} mm dan ${formatNum(agr.rangeRow.et0Max, 1)} mm gacha.`,
-          })
-        : null,
-      live?.offline && planDaysList.length > 0
-        ? el('p', { className: 'note is-warn', text: 'Internet yo‘q — saqlangan reja va o‘rtacha iqlim ko‘rsatildi.' })
-        : null
-    )
-  );
+  wrap.appendChild(pageHead('Reja', ctx.loading && !live?.daily ? 'Ob-havo yangilanmoqda…' : weatherUpdatedLine(live, ctx.isDemo, today)));
 
   // Without a crop its water use is 0, but the air still takes water from the ground: show that.
   const noCrop = planDaysList.length > 0 && !planDaysList.some((d) => d.etcMm > 0);
+
+  const irr = planDaysList.filter((d) => d.irrigationM3 > 0);
+  if (irr.length) {
+    wrap.appendChild(el('section', { className: 'sec' },
+      el('h2', { className: 'sec-title', text: 'Sug‘orish kunlari' }),
+      el('ul', { className: 'row-list' }, irr.map((d) => el('li', { className: 'row' },
+        el('strong', { className: 'row-main', text: formatDayLabelUz(d.date, today) }),
+        el('span', { className: 'row-side' }, el('strong', { className: 'irr-amount', text: formatM3(d.irrigationM3) }),
+          d.hours ? el('span', { className: 'row-sub', text: hoursText(d.hours) }) : null))))));
+  }
 
   // 15-day mini chart
   if (planDaysList.length > 0) {
@@ -182,8 +158,6 @@ export function renderForecast(container, ctx) {
     );
   } else {
     const days=el('details',{className:'fold'},el('summary',{text:'Barcha 15 kunni ko‘rish'}));
-    const irr=planDaysList.filter(d=>d.irrigationM3>0);
-    if(irr.length)wrap.appendChild(el('section',{className:'sec'},el('h2',{className:'sec-title',text:'Sug‘orish kunlari'}),irr.map(d=>el('div',{className:'row'},el('strong',{className:'row-main',text:formatDayLabelUz(d.date,today)}),el('span',{className:'row-side',text:formatM3(d.irrigationM3)+(d.hours?' · '+hoursText(d.hours):'')})))));
     wrap.appendChild(days);
     days.appendChild(
       el(
@@ -243,6 +217,29 @@ export function renderForecast(container, ctx) {
       )
     );
   }
+
+  // How far the weather sources agree
+  wrap.appendChild(
+    el(
+      'section',
+      { className: 'sec' },
+      el(
+        'div',
+        { className: 'pill-row' },
+        el('span', { className: `pill ${agr.info.cls}`, text: agr.info.label })
+      ),
+      el('p', { className: 'field-hint', text: agr.info.desc }),
+      agr.maxSpread > 25 && agr.rangeRow
+        ? el('p', {
+            className: 'note is-warn num',
+            text: `Eng katta farq ${formatDateUz(agr.rangeRow.date)} kuni: havoning bug‘latish kuchi (ET₀) ${formatNum(agr.rangeRow.et0Min, 1)} mm dan ${formatNum(agr.rangeRow.et0Max, 1)} mm gacha.`,
+          })
+        : null,
+      live?.offline && planDaysList.length > 0
+        ? el('p', { className: 'note is-warn', text: 'Internet yo‘q — saqlangan reja va o‘rtacha iqlim ko‘rsatildi.' })
+        : null
+    )
+  );
 
   const queue=fieldQueue(ctx);if(queue) wrap.appendChild(queue);
   const register=ctx.isDemo?null:requests(ctx,field,req,part=>buildRequestCopyText(field,crop,part));if(register) wrap.appendChild(register);
