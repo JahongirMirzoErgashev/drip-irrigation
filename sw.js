@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'tomchi:' + new URL('./', self.location.href).pathname + ':';
-const CACHE_NAME = CACHE_PREFIX + 'tomchi-v42';
+const CACHE_NAME = CACHE_PREFIX + 'tomchi-v43';
 
 const PRECACHE_URLS = [
   './',
@@ -94,6 +94,10 @@ self.addEventListener('message', (event) => {
         const cache = await caches.open(CACHE_NAME);
         const ready = (await Promise.all(core.map((path) => cache.match(path)))).every(Boolean);
         event.ports[0]?.postMessage(ready);
+        // Guide pictures and the map library: fetched while the app is open, never while a version is being switched.
+        await Promise.allSettled(
+          optional.map(async (path) => (await cache.match(path)) || cache.addAll([new Request(path, { cache: 'reload' })])),
+        );
       })(),
     );
 });
@@ -105,10 +109,7 @@ self.addEventListener('activate', (event) => {
       await Promise.all(
         keys.filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME).map((key) => caches.delete(key)),
       );
-      const cache = await caches.open(CACHE_NAME);
-      await Promise.allSettled(
-        optional.map(async (path) => cache.addAll([new Request(path, { cache: 'reload' })])),
-      );
+      // Nothing from the network here: until this is done the browser holds back every opening of the app.
     })(),
   );
 });
