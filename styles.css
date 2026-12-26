@@ -2012,3 +2012,6 @@ body.has-running-bar :is(input, select, textarea, button, summary, [id]) {
  .today-layout .sec-decision .row-sub {font-size:15px}
  .today-layout .decision-updated {padding-top:6px}
 }
+
+.transfer-note { max-width: 60rem; margin: .7rem auto 0; padding: .7rem 1rem; color: #143d2b; background: #e3f5da; font-size: .94rem; line-height: 1.55 }
+.transfer-note a { color: #075b42; text-decoration: underline; font-weight: 600 }
